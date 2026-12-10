@@ -24,6 +24,13 @@ const router = createBrowserRouter([
       // Detaliul (cu graficul d3) și alertele se încarcă la cerere; dashboard-ul rămâne în pachetul principal.
       { path: "p/:id", lazy: async () => ({ Component: (await import("@/routes/ProductDetail")).ProductDetail }) },
       {
+        path: "cautare",
+        lazy: async () => {
+          const { Search } = await import("@/routes/Search");
+          return { element: <RequireAuth><Search /></RequireAuth> };
+        },
+      },
+      {
         path: "alerte",
         lazy: async () => {
           const { Alerts } = await import("@/routes/Alerts");

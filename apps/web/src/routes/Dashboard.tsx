@@ -52,7 +52,7 @@ function HomeHero({ heroIn, searchRef, children }: { heroIn: boolean; searchRef?
         animate="shown"
         className="mx-auto mt-5 max-w-[52ch] text-[17px] leading-7 text-ink/80"
       >
-        Caută produsul în eMAG, Altex, Amazon și About You. Îi notăm prețul în fiecare zi, iar când apare o reducere o comparăm cu
+        Caută produsul în 9 magazine, de la Altex și Carrefour la Notino și About You. Îi notăm prețul în fiecare zi, iar când apare o reducere o comparăm cu
         prețul din ultimele 30 și 90 de zile.
       </motion.p>
       <motion.div

@@ -1,7 +1,10 @@
 import { z } from "zod";
 
-/** Magazinele suportate. */
-export const StoreCode = z.enum(["emag", "altex", "amazon", "aboutyou", "forit", "carrefour", "epantofi"]);
+/**
+ * Magazinele pe care le putem citi (docs/surse-scraping.md). eMAG, Flanco și celelalte care cer acord
+ * nu sunt aici până nu-l avem. Altex permite în termeni, dar adesea nu ne răspunde: atunci produsul apare „blocat”.
+ */
+export const StoreCode = z.enum(["altex", "amazon", "forit", "carrefour", "elefant", "notino", "aboutyou", "epantofi", "jysk"]);
 export type StoreCode = z.infer<typeof StoreCode>;
 
 export const Currency = z.enum(["RON", "EUR"]);
@@ -17,9 +20,26 @@ export const VerdictCode = z.enum([
 ]);
 export type VerdictCode = z.infer<typeof VerdictCode>;
 
-/** Starea verificării unui produs (scraping-ul rulează în fundal). */
-export const ScrapeState = z.enum(["queued", "fetching", "done", "failed"]);
+/**
+ * Starea verificării unui produs (scraping-ul rulează în fundal).
+ * `blocked`: magazinul nu ne-a răspuns sau ne-a blocat; reîncercăm la `retryAt` (peste 30 de minute).
+ * `gone`: produsul a fost scos de pe site; nu se mai vinde, dar istoricul rămâne.
+ */
+export const ScrapeState = z.enum(["queued", "fetching", "done", "failed", "blocked", "gone"]);
 export type ScrapeState = z.infer<typeof ScrapeState>;
+
+/** Ce putem citi de la fiecare magazin. Ce lipsește apare în aplicație ca „Nu există date”. */
+export const STORE_DATA: Record<StoreCode, { listPrice: boolean; stock: boolean }> = {
+  altex: { listPrice: true, stock: true },
+  amazon: { listPrice: true, stock: true },
+  forit: { listPrice: true, stock: true },
+  carrefour: { listPrice: true, stock: true },
+  elefant: { listPrice: false, stock: true },
+  notino: { listPrice: true, stock: true },
+  aboutyou: { listPrice: true, stock: true },
+  epantofi: { listPrice: false, stock: true },
+  jysk: { listPrice: false, stock: false },
+};
 
 const Bani = z.number().int().nonnegative();
 const IsoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -61,7 +81,8 @@ export const ProductSummary = z.object({
   listPriceBani: Bani.nullable(),
   /** Prețul de la verificarea anterioară, ca să arătăm o scădere proaspătă. */
   previousPriceBani: Bani.nullable(),
-  inStock: z.boolean(),
+  /** null: magazinul nu spune (JYSK). */
+  inStock: z.boolean().nullable(),
   min30Bani: Bani.nullable(),
   /** Ultimele 30 de zile, câte un preț pe zi (null = fără stoc). */
   spark: z.array(Bani.nullable()),
@@ -70,6 +91,8 @@ export const ProductSummary = z.object({
   watching: z.boolean(),
   scrape: ScrapeState,
   lastCheckedAt: z.string().nullable(),
+  /** Când reîncercăm, dacă magazinul ne-a blocat (`scrape: "blocked"`). */
+  retryAt: z.string().nullable(),
   addedAt: z.string(),
   /** Fotografia produsului (URL). Null până avem una. */
   imageUrl: z.string().nullable(),
@@ -85,8 +108,12 @@ export const StoreOffer = z.object({
   /** null când nu e în stoc. */
   priceBani: Bani.nullable(),
   currency: Currency,
-  inStock: z.boolean(),
+  /** null: magazinul nu spune. */
+  inStock: z.boolean().nullable(),
   lastCheckedAt: z.string().nullable(),
+  /** `blocked`: magazinul nu ne-a răspuns, reîncercăm la `retryAt`; `gone`: nu se mai vinde. */
+  state: z.enum(["ok", "blocked", "gone"]),
+  retryAt: z.string().nullable(),
   /** Oferta magazinului în care utilizatorul a adăugat produsul. */
   tracked: z.boolean(),
 });
@@ -131,7 +158,7 @@ export const ProductVariant = z.object({
   label: z.string(),
   url: z.string(),
   priceBani: z.number().int().nullable(),
-  inStock: z.boolean(),
+  inStock: z.boolean().nullable(),
 });
 export type ProductVariant = z.infer<typeof ProductVariant>;
 
@@ -146,6 +173,11 @@ export const SearchResult = z.object({
   imageUrl: z.string().nullable(),
   /** Mărimile, când produsul are; utilizatorul alege una înainte să-l urmărească. */
   variants: z.array(ProductVariant).optional(),
+  /** Pentru filtrele paginii de căutare; null când nu le știm. */
+  category: z.string().nullable(),
+  color: z.string().nullable(),
+  /** Prețul tăiat afișat acum de magazin, dacă e o reducere. */
+  listPriceBani: Bani.nullable(),
 });
 export type SearchResult = z.infer<typeof SearchResult>;
 export type AddProductInput = z.infer<typeof AddProductInput>;
@@ -219,6 +251,38 @@ export const ChangePasswordInput = z.object({
 });
 export type ChangePasswordInput = z.infer<typeof ChangePasswordInput>;
 
+/** Tipurile de mărimi: la pantofi (38), haine (M) și blugi (talia, 28). */
+export const SizeKind = z.enum(["shoes", "clothes", "jeans"]);
+export type SizeKind = z.infer<typeof SizeKind>;
+
+export const SizeProfile = z.object({
+  shoes: z.string().nullable(),
+  clothes: z.string().nullable(),
+  jeans: z.string().nullable(),
+});
+export type SizeProfile = z.infer<typeof SizeProfile>;
+
+/** Ce tip de mărime are o categorie de produse; null pentru categoriile fără mărimi. */
+export function sizeKindFor(category: string | null): SizeKind | null {
+  if (!category) return null;
+  if (/pantofi|sneakers|cizme|ghete|sandale|încălțăminte/i.test(category)) return "shoes";
+  if (/blugi/i.test(category)) return "jeans";
+  if (/geci|haine|tricouri|hanorace|rochii|pulovere|îmbrăcăminte/i.test(category)) return "clothes";
+  return null;
+}
+
+/** Mărimile din care alegi în profil, pe tipuri. */
+export const SIZE_OPTIONS: Record<SizeKind, { name: string; sizes: string[] }> = {
+  shoes: { name: "Pantofi", sizes: ["35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46"] },
+  clothes: { name: "Haine", sizes: ["XS", "S", "M", "L", "XL", "XXL"] },
+  jeans: { name: "Blugi (talie)", sizes: ["24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "36"] },
+};
+
+/** Cum scriem varianta urmărită: „mărimea 38” la haine și pantofi, „50 ml” la parfumuri. */
+export function variantLabel(label: string, category: string | null): string {
+  return sizeKindFor(category) ? `mărimea ${label}` : label;
+}
+
 const Clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Ora are forma 22:00.");
 
 export const UserSettings = z.object({
@@ -235,6 +299,8 @@ export const UserSettings = z.object({
     stores: z.array(StoreCode).min(1, "Alege cel puțin un magazin."),
     /** Scăderea minimă propusă implicit la o alertă nouă (fracție), sau null pentru orice scădere. */
     defaultMinDropPct: z.number().min(0).max(0.5).nullable(),
+    /** Mărimile tale, alese dinainte la produsele cu mărimi și în filtrul de mărime. */
+    sizes: SizeProfile.default({ shoes: null, clothes: null, jeans: null }),
   }),
 });
 export type UserSettings = z.infer<typeof UserSettings>;

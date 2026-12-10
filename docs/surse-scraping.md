@@ -8,7 +8,9 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 
 - Doar pagini de produs, găsite prin sitemap. Fără căutare, filtre, coș, cont sau `/ajax/`.
 - Un User-Agent clar (`TagwatchBot/1.0 (+https://<site>/bot)`), o cerere la câteva secunde per magazin, cache.
-- La 429 sau 403 ne oprim și reîncercăm mult mai rar (itGalaxy a dat 429 la câteva cereri la rând).
+- La 429, 403 sau o pagină de verificare (captcha) ne oprim pe acel magazin și reîncercăm peste 30 de minute (sau după `Retry-After`, dacă e mai lung). Nu ocolim blocarea. În aplicație produsul arată „magazinul nu răspunde, reîncercăm la HH:MM”.
+- Un produs scos de pe site (404/410) e marcat „Nu se mai vinde”; istoricul rămâne.
+- Ce nu publică magazinul (stocul la JYSK, prețul tăiat la Elefant, epantofi, JYSK) apare în aplicație ca „Nu există date”.
 - Fără ocolirea CAPTCHA-urilor sau a blocărilor.
 - Păstrăm doar preț, stoc, titlu și link. Fără poze, descrieri, recenzii sau logo-uri.
 

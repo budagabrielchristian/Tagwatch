@@ -4,6 +4,7 @@ import { LoaderCircle } from "lucide-react";
 import { motion } from "motion/react";
 import { Link } from "react-router";
 import { prefetchProduct, productKey } from "@/api/queries";
+import { lastKnown, retryText, stockText } from "@/lib/availability";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatRelative } from "@/lib/format";
 import { useFirstTime } from "@/lib/seen";
@@ -37,7 +38,9 @@ function Status({ p }: { p: ProductSummary }) {
   }
   if (p.scrape === "failed")
     return <span className="text-up">Pagina nu s-a putut citi</span>;
-  if (!p.inStock) return <span>Fără stoc</span>;
+  if (p.scrape === "blocked") return <span className="text-warn">{retryText(p.retryAt)}</span>;
+  if (p.scrape === "gone") return <span>scos de pe site</span>;
+  if (p.inStock !== true) return <span>{stockText(p.inStock)}</span>;
   return (
     <span>
       {p.lastCheckedAt
@@ -91,6 +94,7 @@ export function ProductCard({
 }: ProductCardProps) {
   const qc = useQueryClient();
   const temp = p.id.startsWith("tmp-");
+  const gone = p.scrape === "gone";
   const pending = p.scrape === "queued" || p.scrape === "fetching";
   const ref = referencePrice(p);
   const verdictKey = p.verdict
@@ -169,6 +173,15 @@ export function ProductCard({
                     <DropChip from={p.previousPriceBani} to={p.priceBani} />
                   )}
                 </motion.span>
+              ) : gone ? (
+                <span className="block leading-tight">
+                  <span className="block text-base font-medium leading-7 text-ink">Nu se mai vinde</span>
+                  {lastKnown(p.spark) != null && (
+                    <span className="block text-[13px] text-ink-2 tabular-nums">
+                      ultimul preț {formatMoney(lastKnown(p.spark)!, p.currency)}
+                    </span>
+                  )}
+                </span>
               ) : (
                 <span className="text-base leading-7 text-ink-2">
                   Fără preț
@@ -198,7 +211,9 @@ export function ProductCard({
               <span className="text-[13px] font-medium text-ink-2">
                 {pending
                   ? "Verdictul vine după prima citire"
-                  : "Nicio reducere acum"}
+                  : gone
+                    ? "Istoricul rămâne salvat"
+                    : "Nicio reducere acum"}
               </span>
             )}
           </div>

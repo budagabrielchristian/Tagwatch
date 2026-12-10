@@ -1,7 +1,9 @@
-import { parseProductUrl, type SearchResult } from "@tagwatch/shared";
+import { parseProductUrl, sizeKindFor, type SearchResult } from "@tagwatch/shared";
+import { useSettings } from "@/api/auth";
 import { ArrowLeft, Check, Link2, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useNavigate } from "react-router";
 import { productKey, usePreview, useSearch } from "@/api/queries";
 import { PENDING_SEARCH_KEY } from "./LockedSearch";
 import { cn } from "@/lib/cn";
@@ -60,7 +62,7 @@ function Highlight({ text, query }: { text: string; query: string }): ReactNode 
 }
 
 /**
- * Căutarea după numele produsului, în eMAG, Altex, Amazon și About You (combobox ARIA).
+ * Căutarea după numele produsului, în magazinele pe care le putem citi (combobox ARIA).
  * Un link lipit merge și el: devine un singur rezultat, „Urmărește produsul din link”.
  */
 export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = false }: ProductSearchProps) {
@@ -96,6 +98,15 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
   const preview = usePreview(link && !link.externalId.includes(":") ? link.canonicalUrl : null);
   /** Produsul pentru care se alege mărimea; null cât timp se vede lista de rezultate. */
   const [sizing, setSizing] = useState<SearchResult | null>(null);
+  const navigate = useNavigate();
+  /** Toate rezultatele, cu filtre, pe pagina de căutare. */
+  const showAll = () => {
+    const q = value.trim();
+    if (q.length < 2) return;
+    reset();
+    localInput.current?.blur();
+    navigate(`/cautare?q=${encodeURIComponent(q)}`);
+  };
   const results: SearchResult[] = useMemo(() => (link ? [] : (search.data ?? [])), [link, search.data]);
   const count = link ? 1 : results.length;
   const short = !link && value.trim().length < 2;
@@ -238,7 +249,8 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
           type="button"
           whileTap={pressTap}
           onClick={() => {
-            if (showPanel && count && !sizing) choose(active);
+            if (link && showPanel && !sizing) choose(active);
+            else if (!link && value.trim().length >= 2) showAll();
             else {
               localInput.current?.focus();
               setOpen(true);
@@ -246,7 +258,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
           }}
           className="inline-flex h-12 shrink-0 items-center rounded-xl bg-accent px-5 text-[15px] font-medium text-on-accent transition-[background-color,translate] duration-[120ms] hover:bg-[color-mix(in_srgb,var(--c-accent)_86%,var(--c-ink))] hover:duration-150 pointer-fine:hover:-translate-y-px max-[420px]:px-4"
         >
-          {showPanel && count && !sizing ? "Urmărește" : "Caută"}
+          {link && showPanel && !sizing ? "Urmărește" : "Caută"}
         </motion.button>
         )}
       </div>
@@ -271,6 +283,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
             {sizing ? (
               <SizePicker
                 product={sizing}
+                query={term}
                 tracked={tracked}
                 onBack={() => {
                   setSizing(null);
@@ -297,7 +310,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                     </span>
                     <span className="block text-[13px] text-ink-2">
                       {STORE_NAME[link.store]}
-                      {preview.data?.variants?.length ? ` · ${preview.data.variants.length} mărimi` : ""}
+                      {preview.data?.variants?.length ? ` · ${preview.data.variants.length} ${sizeKindFor(preview.data.category) ? "mărimi" : "variante"}` : ""}
                     </span>
                   </span>
                   <Action tracked={tracked.has(productKey(link))} sized={Boolean(preview.data?.variants?.length)} />
@@ -320,7 +333,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                       </span>
                       <span className="mt-0.5 block text-[13px] text-ink-2">
                         {STORE_NAME[r.store]}
-                        {r.variants?.length ? ` · ${r.variants.length} mărimi` : ""}
+                        {r.variants?.length ? ` · ${r.variants.length} ${sizeKindFor(r.category) ? "mărimi" : "variante"}` : ""}
                         {r.priceBani != null && (
                           <>
                             {" · "}
@@ -336,7 +349,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
               {!link && search.isFetching && results.length === 0 && (
                 <li className="flex items-center gap-2 px-3 py-4 text-[15px] text-ink-2" role="presentation">
                   <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-                  Căutăm în eMAG, Altex, Amazon și About You
+                  Căutăm în cele 9 magazine
                 </li>
               )}
               {!link && !search.isFetching && search.isSuccess && results.length === 0 && (
@@ -350,6 +363,19 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                 </li>
               )}
             </ul>
+            )}
+            {!sizing && !link && results.length > 0 && (
+              <div className="border-t border-line p-2">
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={showAll}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-[15px] font-medium text-link transition-colors duration-150 hover:bg-surface-2"
+                >
+                  Vezi toate rezultatele, cu filtre
+                  <span className="text-[13px] font-normal text-ink-2">mărime, categorie, preț</span>
+                </button>
+              </div>
             )}
           </motion.div>
         )}
@@ -393,7 +419,7 @@ function Option({
 }
 
 /** Cheia produsului urmărit pentru linkul unei mărimi. */
-function sizeKey(url: string): string | null {
+export function sizeKey(url: string): string | null {
   const parsed = parseProductUrl(url);
   return parsed ? productKey(parsed) : null;
 }
@@ -402,13 +428,16 @@ function sizeKey(url: string): string | null {
  * Pasul al doilea pentru un produs cu mărimi: alegi mărimea ta, iar alertele și stocul sunt ale ei.
  * O mărime epuizată se poate alege: alerta „revine în stoc” e exact pentru ea.
  */
-function SizePicker({
+export function SizePicker({
   product,
+  query,
   tracked,
   onBack,
   onChoose,
 }: {
   product: SearchResult;
+  /** Ce a scris utilizatorul: o mărime din căutare („sneakers 38”) e aleasă dinainte. */
+  query: string;
   tracked: Map<string, string>;
   onBack: () => void;
   onChoose: (v: NonNullable<SearchResult["variants"]>[number], from: DOMRect) => void;
@@ -417,6 +446,14 @@ function SizePicker({
   const headingId = useId();
   useEffect(() => first.current?.focus(), []);
   const variants = product.variants ?? [];
+  const kind = sizeKindFor(product.category);
+  const profileSize = useSettings().data?.preferences.sizes[kind ?? "shoes"] ?? null;
+  // Mărimea scrisă în căutare are prioritate; apoi cea din profil.
+  const words = query.toLowerCase().split(/[\s,]+/);
+  const fromQuery = variants.find((v) => words.includes(v.label.toLowerCase()));
+  const fromProfile = kind ? variants.find((v) => v.label === profileSize) : undefined;
+  const preferred = fromQuery ?? fromProfile;
+  const focusIndex = preferred ? variants.indexOf(preferred) : 0;
 
   return (
     <div
@@ -442,7 +479,7 @@ function SizePicker({
         </motion.button>
         <div className="min-w-0 pt-1">
           <p id={headingId} className="line-clamp-2 text-[15px] font-medium text-ink">
-            Ce mărime porți?
+            {kind ? "Ce mărime porți?" : "Ce variantă vrei?"}
           </p>
           <p className="mt-0.5 line-clamp-1 text-[13px] text-ink-2">
             {product.title} · {STORE_NAME[product.store]}
@@ -458,25 +495,31 @@ function SizePicker({
           return (
             <motion.button
               key={v.url}
-              ref={i === 0 ? first : undefined}
+              ref={i === focusIndex ? first : undefined}
               type="button"
               whileTap={pressTap}
               onClick={(e) => onChoose(v, e.currentTarget.getBoundingClientRect())}
-              aria-label={`Mărimea ${v.label}${v.inStock ? "" : ", epuizată"}${isTracked ? ", urmărită deja" : ""}`}
+              aria-label={`${kind ? `Mărimea ${v.label}` : v.label}${v.inStock === false ? ", epuizată" : ""}${v === preferred ? (fromQuery ? ", din căutare" : ", mărimea ta") : ""}${isTracked ? ", urmărită deja" : ""}`}
               className={cn(
                 "flex min-h-14 flex-col items-center justify-center rounded-xl border px-2 py-1.5 transition-[border-color,background-color,translate] duration-150 pointer-fine:hover:-translate-y-px",
                 isTracked
                   ? "border-link bg-surface-2"
-                  : "border-line-strong hover:border-link hover:bg-surface-2",
+                  : v === preferred
+                    ? "border-link/70 bg-accent/15 hover:bg-accent/25"
+                    : "border-line-strong hover:border-link hover:bg-surface-2",
               )}
             >
-              <span className={cn("text-[16px] font-medium tabular-nums", v.inStock ? "text-ink" : "text-ink-2")}>{v.label}</span>
+              <span className={cn("text-[16px] font-medium tabular-nums", v.inStock !== false ? "text-ink" : "text-ink-2")}>{v.label}</span>
               <span className="text-[12px] leading-4 text-ink-2">
                 {isTracked ? (
                   <span className="inline-flex items-center gap-0.5">
                     <Check size={12} aria-hidden="true" />
                     urmărită
                   </span>
+                ) : v === preferred ? (
+                  fromQuery ? "din căutare" : "mărimea ta"
+                ) : v.inStock === null ? (
+                  "fără date"
                 ) : v.inStock ? (
                   "în stoc"
                 ) : (
@@ -489,7 +532,10 @@ function SizePicker({
       </div>
 
       <p className="mt-3 text-[13px] leading-5 text-ink-2">
-        Urmărim prețul și stocul mărimii alese. La o mărime epuizată te anunțăm când revine.
+        {kind
+          ? "Urmărim prețul și stocul mărimii alese. La o mărime epuizată te anunțăm când revine."
+          : "Fiecare variantă are prețul ei; urmărim varianta aleasă."}
+        {preferred && preferred.inStock === false && " Mărimea ta e epuizată acum."}
       </p>
     </div>
   );
@@ -504,7 +550,7 @@ function Action({ tracked, sized = false }: { tracked: boolean; sized?: boolean 
   ) : (
     <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-link">
       <Plus size={15} aria-hidden="true" />
-      {sized ? "Alege mărimea" : "Urmărește"}
+      {sized ? "Alege" : "Urmărește"}
     </span>
   );
 }

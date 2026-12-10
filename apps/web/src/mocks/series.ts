@@ -28,15 +28,21 @@ export interface Scenario {
   addedDaysAgo: number;
   /** Verdictul pe care trebuie să-l dea detectorul. */
   expected: VerdictCode | null;
+  /** Magazinul nu ne-a răspuns la ultima verificare, sau produsul a fost scos de pe site. */
+  state?: "blocked" | "gone";
+  /** Magazinul nu spune stocul (JYSK). */
+  stockUnknown?: boolean;
+  /** Fără poză demonstrativă, ca majoritatea produselor reale (nu păstrăm pozele magazinelor). */
+  noPhoto?: boolean;
 }
 
 export const SCENARIOS: Scenario[] = [
   {
     key: "headphones",
-    store: "emag",
+    store: "forit",
     title: "Căști over-ear închise, cupe din lemn, pernițe din piele",
-    url: "https://www.emag.ro/casti-wireless-over-ear-anc-demo/pd/DEMOHP01/",
-    externalId: "DEMOHP01",
+    url: "https://www.forit.ro/casti-over-ear-cupe-lemn-demo-bp900101",
+    externalId: "900101",
     currency: "RON",
     days: 200,
     segments: [
@@ -66,10 +72,10 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     key: "laptop",
-    store: "emag",
+    store: "carrefour",
     title: "Tabletă 13 inch, 16 GB RAM, SSD 512 GB, cu tastatură detașabilă",
-    url: "https://www.emag.ro/laptop-15-6-16gb-1tb-demo/pd/DEMOLP15/",
-    externalId: "DEMOLP15",
+    url: "https://carrefour.ro/produse/tableta-13-inch-16-gb-demo-90000215",
+    externalId: "90000215",
     currency: "RON",
     days: 200,
     segments: [
@@ -99,10 +105,10 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     key: "watch",
-    store: "emag",
+    store: "forit",
     title: "Ceas inteligent cu ecran color, puls și 10 zile autonomie",
-    url: "https://www.emag.ro/smartwatch-gps-demo/pd/DEMOSW03/",
-    externalId: "DEMOSW03",
+    url: "https://www.forit.ro/ceas-inteligent-ecran-color-demo-bp900303",
+    externalId: "900303",
     currency: "RON",
     days: 12,
     segments: [
@@ -141,19 +147,53 @@ export const SCENARIOS: Scenario[] = [
     ],
     addedDaysAgo: 60,
     expected: null,
+    state: "blocked",
   },
   {
     key: "stickvac",
-    store: "emag",
+    store: "carrefour",
     title: "Aspirator vertical fără fir, 60 de minute autonomie",
-    url: "https://www.emag.ro/aspirator-vertical-fara-fir-demo/pd/DEMOAV05/",
-    externalId: "DEMOAV05",
+    url: "https://carrefour.ro/produse/aspirator-vertical-fara-fir-demo-90000505",
+    externalId: "90000505",
     currency: "RON",
     days: 180,
     segments: [{ from: -179, to: 0, price: 219900 }],
     outOfStockFrom: -4,
     addedDaysAgo: 30,
     expected: null,
+  },
+  {
+    key: "pillow",
+    store: "jysk",
+    title: "Pernă din puf sintetic 50x70, fermitate medie",
+    url: "https://jysk.ro/dormitor/perne/perna-puf-sintetic-demo-50x70",
+    externalId: "perna-puf-sintetic-demo-50x70",
+    currency: "RON",
+    days: 75,
+    segments: [
+      { from: -74, to: -31, price: 5999 },
+      { from: -30, to: 0, price: 4999 },
+    ],
+    addedDaysAgo: 74,
+    expected: null,
+    stockUnknown: true,
+    noPhoto: true,
+  },
+  {
+    key: "boardgame",
+    store: "elefant",
+    title: "Joc de societate cu cărți, 2–6 jucători",
+    url: "https://www.elefant.ro/joc-de-societate-carti-demo_3e6a9c42-7d3f-4b5a-9c8e-4d9f0a1b2c33",
+    externalId: "3e6a9c42-7d3f-4b5a-9c8e-4d9f0a1b2c33",
+    currency: "RON",
+    days: 100,
+    segments: [{ from: -99, to: -6, price: 11999 }],
+    // Scos de pe site acum 5 zile: de atunci nu mai are preț.
+    outOfStockFrom: -5,
+    addedDaysAgo: 99,
+    expected: null,
+    state: "gone",
+    noPhoto: true,
   },
 ];
 

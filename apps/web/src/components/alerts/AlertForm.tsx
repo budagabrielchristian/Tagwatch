@@ -40,7 +40,9 @@ function defaultTarget(priceBani: number | null): string {
 
 export function AlertForm({ product, existing, onSubmit, busy, compact = false }: AlertFormProps) {
   const id = useId();
-  const [kind, setKind] = useState<Kind>(existing?.rule.kind ?? (product.inStock ? "any_drop" : "restock"));
+  // Fără date despre stoc (JYSK), „Revine în stoc” n-ar putea suna niciodată.
+  const stockKnown = product.inStock !== null;
+  const [kind, setKind] = useState<Kind>(existing?.rule.kind ?? (product.inStock === false ? "restock" : "any_drop"));
   const [target, setTarget] = useState(
     existing?.rule.kind === "below" ? String(existing.rule.targetBani / 100) : defaultTarget(product.priceBani),
   );
@@ -78,8 +80,9 @@ export function AlertForm({ product, existing, onSubmit, busy, compact = false }
           <RadioGroup.Item
             key={p.kind}
             value={p.kind}
+            disabled={p.kind === "restock" && !stockKnown}
             className={cn(
-              "flex w-full gap-3 rounded-lg border px-3 text-left transition-colors duration-150",
+              "flex w-full gap-3 rounded-lg border px-3 text-left transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
               compact ? "min-h-11 items-center py-2" : "min-h-14 items-start py-2.5",
               kind === p.kind ? "border-ink bg-surface" : "border-line bg-surface hover:bg-surface-2",
             )}
@@ -103,7 +106,11 @@ export function AlertForm({ product, existing, onSubmit, busy, compact = false }
             </span>
             <span className="flex flex-col">
               <span className="text-sm font-medium text-ink">{p.title}</span>
-              {!compact && <span className="text-xs text-ink-2">{p.hint}</span>}
+              {!compact && (
+                <span className="text-xs text-ink-2">
+                  {p.kind === "restock" && !stockKnown ? "Nu există date despre stoc la magazinul ăsta." : p.hint}
+                </span>
+              )}
             </span>
           </RadioGroup.Item>
         ))}

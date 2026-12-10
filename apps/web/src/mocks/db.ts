@@ -8,14 +8,16 @@ import {
   type ProductDetail,
   type ProductSummary,
   type ScrapeState,
-  type StoreCode,
+  StoreCode,
+  STORE_DATA,
+  variantLabel,
   type StoreOffer,
   type TelegramChannel,
   type UpsertWatchInput,
   type UserStats,
   type Watch,
 } from "@tagwatch/shared";
-import { catalogByUrl, catalogRead, sizeLabel } from "./catalog";
+import { catalogByUrl, catalogRead } from "./catalog";
 import { buildHistory, SCENARIOS } from "./series";
 
 /** Baza de date simulată, în memorie, cu modificările utilizatorului salvate în localStorage. */
@@ -34,6 +36,8 @@ interface StoredProduct {
   imageUrl?: string | null;
   /** Mărimea urmărită („mărimea 38”). */
   variant?: string | null;
+  /** Magazinul nu spune stocul (JYSK): afișăm „Nu există date”. */
+  stockUnknown?: boolean;
 }
 
 interface Persisted {
@@ -64,11 +68,18 @@ const seeded: StoredProduct[] = SCENARIOS.map((s) => ({
   title: s.title,
   currency: s.currency,
   history: buildHistory(s, today),
-  scrape: "done",
+  scrape: s.state ?? "done",
   lastCheckedAt: new Date(Date.now() - (5 + s.key.length * 7) * 60e3).toISOString(),
   addedAt: new Date(Date.now() - s.addedDaysAgo * 86400e3).toISOString(),
-  imageUrl: `/demo/${s.key}-640.webp`,
+  imageUrl: s.noPhoto ? null : `/demo/${s.key}-640.webp`,
+  stockUnknown: s.stockUnknown,
 }));
+
+/**
+ * Când reîncercăm un magazin care ne-a blocat: scraper-ul face o pauză de 30 de minute.
+ * Simulat ca următoarea jumătate de oră fixă, ca ora afișată să fie mereu în viitor.
+ */
+const nextRetry = () => new Date(Math.ceil((Date.now() + 1000) / 1800e3) * 1800e3).toISOString();
 
 /** Contul demo are produsele demonstrative; un cont nou pornește cu lista goală. */
 export const DEMO_USER_ID = "u-demo";
@@ -78,7 +89,12 @@ const keyFor = (userId: string) => (userId === DEMO_USER_ID ? KEY : `${KEY}:${us
 function load(userId: string): Persisted {
   try {
     const raw = localStorage.getItem(keyFor(userId));
-    if (raw) return JSON.parse(raw) as Persisted;
+    if (raw) {
+      const saved = JSON.parse(raw) as Persisted;
+      // Produsele din magazinele scoase din aplicație (eMAG cere acord) nu mai pot fi verificate.
+      saved.added = saved.added.filter((p) => StoreCode.options.includes(p.store));
+      return saved;
+    }
   } catch {
     /* pornim de la zero */
   }
@@ -143,13 +159,14 @@ function summarize(p: StoredProduct): ProductSummary {
     priceBani,
     listPriceBani: last?.listPriceBani ?? null,
     previousPriceBani: h.at(-2)?.priceBani ?? null,
-    inStock: priceBani != null,
+    inStock: p.scrape === "gone" ? false : p.stockUnknown ? null : priceBani != null,
     min30Bani: prev30.length ? Math.min(...prev30) : null,
     spark: h.slice(-30).map((d) => d.priceBani),
     verdict: computeVerdict(h, today),
     watching: state.watches.some((w) => w.productId === p.id && w.active),
     scrape: p.scrape,
     lastCheckedAt: p.lastCheckedAt,
+    retryAt: p.scrape === "blocked" ? nextRetry() : null,
     addedAt: p.addedAt,
     imageUrl: p.imageUrl ?? null,
     variant: p.variant ?? null,
@@ -161,24 +178,31 @@ function summarize(p: StoredProduct): ProductSummary {
  * Până pornește backend-ul, ofertele lor sunt simulate, stabile pentru fiecare produs.
  */
 const PEERS: Record<StoreCode, StoreCode[]> = {
-  emag: ["altex", "forit", "carrefour"],
-  altex: ["emag", "forit", "carrefour"],
-  forit: ["emag", "altex", "carrefour"],
-  carrefour: ["emag", "altex", "forit"],
+  altex: ["forit", "carrefour"],
+  forit: ["altex", "carrefour"],
+  carrefour: ["altex", "forit"],
+  elefant: ["carrefour"],
   aboutyou: ["epantofi"],
   epantofi: ["aboutyou"],
+  notino: [],
+  jysk: [],
   amazon: [],
 };
 
 const DEMO_HOST: Record<StoreCode, string> = {
-  emag: "www.emag.ro",
   altex: "altex.ro",
   amazon: "www.amazon.de",
-  aboutyou: "www.aboutyou.ro",
   forit: "www.forit.ro",
   carrefour: "carrefour.ro",
+  elefant: "www.elefant.ro",
+  notino: "www.notino.ro",
+  aboutyou: "www.aboutyou.ro",
   epantofi: "epantofi.ro",
+  jysk: "jysk.ro",
 };
+
+const offerState = (scrape: ScrapeState): StoreOffer["state"] =>
+  scrape === "blocked" ? "blocked" : scrape === "gone" ? "gone" : "ok";
 
 /** Un număr stabil din text, ca ofertele simulate să nu se schimbe la fiecare încărcare. */
 function hash(text: string): number {
@@ -195,6 +219,8 @@ function offersFor(p: StoredProduct, s: ProductSummary): StoreOffer[] {
     currency: p.currency,
     inStock: s.inStock,
     lastCheckedAt: p.lastCheckedAt,
+    state: offerState(p.scrape),
+    retryAt: s.retryAt,
     tracked: true,
   };
   // Prețul de referință pentru celelalte magazine: prețul de azi sau, fără stoc, ultimul cunoscut.
@@ -203,23 +229,31 @@ function offersFor(p: StoredProduct, s: ProductSummary): StoreOffer[] {
     [...p.history].reverse().find((d) => d.priceBani != null)?.priceBani ??
     catalogRead(p.store, p.externalId)?.priceBani ??
     null;
-  if (base == null || p.scrape !== "done") return [own];
+  if (base == null || p.scrape === "queued" || p.scrape === "fetching" || p.scrape === "failed") return [own];
 
   const others = PEERS[p.store].flatMap((store): StoreOffer[] => {
     const h = hash(`${p.externalId}:${store}`);
     if (h % 5 === 0) return []; // nu-l vinde
-    const inStock = h % 7 !== 0;
+    const url = `https://${DEMO_HOST[store]}/demo/${p.externalId.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+    const checked = new Date(Date.now() - (20 + (h % 300)) * 60e3).toISOString();
+    // Altex adesea nu ne răspunde: oferta lui rămâne fără date până la următoarea încercare.
+    if (store === "altex" && h % 2 === 0) {
+      return [{ store, url, priceBani: null, currency: p.currency, inStock: null, lastCheckedAt: checked, state: "blocked", retryAt: nextRetry(), tracked: false }];
+    }
+    const inStock = STORE_DATA[store].stock ? h % 7 !== 0 : null;
     // Între −9% și +12% față de prețul urmărit, rotunjit ca un preț de raft: 3.089 lei, 249,99 lei.
     const factor = 0.91 + ((h >>> 8) % 22) / 100;
     const raw = base * factor;
     const priceBani = raw >= 100000 ? Math.round(raw / 1000) * 1000 - 100 : Math.max(99, Math.round(raw / 100) * 100 - 1);
     return [{
       store,
-      url: `https://${DEMO_HOST[store]}/demo/${p.externalId.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
-      priceBani: inStock ? priceBani : null,
+      url,
+      priceBani: inStock === false ? null : priceBani,
       currency: p.currency,
       inStock,
-      lastCheckedAt: new Date(Date.now() - (20 + (h % 300)) * 60e3).toISOString(),
+      lastCheckedAt: checked,
+      state: "ok",
+      retryAt: null,
       tracked: false,
     }];
   });
@@ -287,19 +321,18 @@ export const db = {
   ): { product: ProductSummary } | { error: string; existingId?: string } {
     const parsed = parseProductUrl(rawUrl);
     if (!parsed) {
-      return { error: "Linkul nu pare o pagină de produs de pe eMAG, Altex, Amazon sau About You." };
+      return { error: "Linkul nu pare o pagină de produs dintr-un magazin pe care îl putem verifica." };
     }
     // Un produs cu mărimi se urmărește pe mărime: prețul și stocul diferă de la una la alta.
     const known = catalogByUrl(parsed.store, parsed.externalId);
-    if (known?.variants?.length && !parsed.externalId.includes(":")) {
+    const read = catalogRead(parsed.store, parsed.externalId, extra.variant);
+    if (known?.variants?.length && !read?.variant) {
       return { error: "Alege mărimea pe care o vrei." };
     }
     const existing = all().find((p) => p.store === parsed.store && p.externalId === parsed.externalId);
     if (existing) {
       return { error: existing.variant ? "Urmărești deja mărimea asta." : "Urmărești deja produsul ăsta.", existingId: existing.id };
     }
-    const read = catalogRead(parsed.store, parsed.externalId);
-
     const p: StoredProduct = {
       id: `p-${Date.now().toString(36)}`,
       store: parsed.store,
@@ -308,7 +341,8 @@ export const db = {
       title: extra.title ?? titleFromUrl(rawUrl) ?? "Produs nou",
       currency: parsed.store === "amazon" ? "EUR" : "RON",
       imageUrl: extra.imageUrl ?? null,
-      variant: read?.variant ?? (extra.variant ? sizeLabel(extra.variant) : null),
+      variant: read?.variant ?? (extra.variant ? variantLabel(extra.variant, known?.category ?? null) : null),
+      stockUnknown: !STORE_DATA[parsed.store].stock,
       history: [],
       scrape: "queued",
       lastCheckedAt: null,
@@ -328,12 +362,13 @@ export const db = {
       const price = read?.priceBani ?? (199 + ((seed * 7919) % 2800)) * 100 - 1;
       const discounted = seed % 2 === 0;
       // O mărime epuizată: fără preț azi, ca la un produs fără stoc. Alerta „revine în stoc” are sens.
-      const inStock = read?.inStock ?? true;
+      const inStock = read ? read.inStock !== false : true;
+      const list = read ? read.listPriceBani : discounted ? Math.round((price * 1.25) / 10000) * 10000 - 1 : null;
       p.history = [
         {
           day: today,
           priceBani: inStock ? price : null,
-          listPriceBani: inStock && discounted ? Math.round((price * 1.25) / 10000) * 10000 - 1 : null,
+          listPriceBani: inStock && STORE_DATA[p.store].listPrice ? list : null,
         },
       ];
       p.scrape = "done";
@@ -347,6 +382,8 @@ export const db = {
   refresh(id: string): ProductSummary | null {
     const p = find(id);
     if (!p) return null;
+    // Un magazin care ne-a blocat se reîncearcă singur la ora stabilită; un produs scos de pe site nu mai are ce verifica.
+    if (p.scrape === "blocked" || p.scrape === "gone") return summarize(p);
     p.scrape = "queued";
     setTimeout(() => (p.scrape = "fetching"), 400);
     setTimeout(() => {

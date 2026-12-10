@@ -3,16 +3,17 @@ import { parseProductUrl, storeFromHost, titleFromUrl } from "./url";
 
 describe("storeFromHost", () => {
   it.each([
-    ["https://www.emag.ro/ceva", "emag"],
-    ["emag.ro/ceva", "emag"],
     ["https://altex.ro/x", "altex"],
     ["https://www.amazon.de/dp/B000000000", "amazon"],
     ["https://www.amazon.co.uk/x", "amazon"],
+    ["forit.ro/ceva", "forit"],
+    ["https://www.elefant.ro/x", "elefant"],
+    ["https://jysk.ro/x", "jysk"],
   ])("%s → %s", (url, store) => {
     expect(storeFromHost(url)).toBe(store);
   });
 
-  it.each(["", "nu e link", "https://emag.ro.example.com/pd/X/", "https://notamazon.com/dp/B000000000"])(
+  it.each(["", "nu e link", "https://altex.ro.example.com/cpd/X/", "https://notamazon.com/dp/B000000000", "https://www.emag.ro/x/pd/A/"])(
     "nu recunoaște %j",
     (url) => {
       expect(storeFromHost(url)).toBeNull();
@@ -21,57 +22,48 @@ describe("storeFromHost", () => {
 });
 
 describe("parseProductUrl", () => {
-  it("About You: fiecare mărime (`vid`) e un produs urmărit separat", () => {
-    expect(parseProductUrl("https://www.aboutyou.ro/p/marca/sneaker-test-32191359?vid=92521395&utm_source=x")).toEqual({
-      store: "aboutyou",
-      externalId: "32191359:92521395",
-      canonicalUrl: "https://www.aboutyou.ro/p/marca/sneaker-test-32191359?vid=92521395",
-    });
-    expect(parseProductUrl("https://www.aboutyou.ro/p/marca/sneaker-test-32191359")).toEqual({
-      store: "aboutyou",
-      externalId: "32191359",
-      canonicalUrl: "https://www.aboutyou.ro/p/marca/sneaker-test-32191359",
-    });
-    expect(parseProductUrl("https://www.aboutyou.ro/c/femei/pantofi-20208")).toBeNull();
+  it.each([
+    ["https://altex.ro/televizor-demo/cpd/uhd55x/?utm_source=x", "altex", "UHD55X", "https://altex.ro/televizor-demo/cpd/UHD55X/"],
+    ["https://www.amazon.de/Some-Product/dp/B0ABCDEF12/ref=sr_1_1?keywords=x", "amazon", "B0ABCDEF12", "https://www.amazon.de/dp/B0ABCDEF12"],
+    ["https://www.forit.ro/aspirator-test-bp602303?gclid=1", "forit", "602303", "https://www.forit.ro/aspirator-test-bp602303"],
+    ["https://carrefour.ro/produse/telefon-test-19-42509322", "carrefour", "42509322", "https://carrefour.ro/produse/telefon-test-19-42509322"],
+    [
+      "https://www.elefant.ro/joc-test_7ab346e8-f0e0-4432-9a6c-23512697b198",
+      "elefant",
+      "7ab346e8-f0e0-4432-9a6c-23512697b198",
+      "https://www.elefant.ro/joc-test_7ab346e8-f0e0-4432-9a6c-23512697b198",
+    ],
+    ["https://www.notino.ro/marca/parfum-test/p-16314471/", "notino", "16314471", "https://www.notino.ro/marca/parfum-test/p-16314471/"],
+    ["https://www.notino.ro/marca/set-cadou-7173400/", "notino", "7173400", "https://www.notino.ro/marca/set-cadou-7173400/"],
+    ["https://www.aboutyou.ro/p/marca/sneaker-test-32191359?vid=92521395&utm_source=x", "aboutyou", "32191359:92521395", "https://www.aboutyou.ro/p/marca/sneaker-test-32191359?vid=92521395"],
+    ["https://www.aboutyou.ro/p/marca/sneaker-test-32191359", "aboutyou", "32191359", "https://www.aboutyou.ro/p/marca/sneaker-test-32191359"],
+    ["https://epantofi.ro/p/cizme-test-negru-5907964614111", "epantofi", "5907964614111", "https://epantofi.ro/p/cizme-test-negru-5907964614111"],
+    ["https://jysk.ro/baie/prosoape/prosop-baie-test-50x100", "jysk", "prosop-baie-test-50x100", "https://jysk.ro/baie/prosoape/prosop-baie-test-50x100"],
+  ])("%s", (url, store, externalId, canonicalUrl) => {
+    expect(parseProductUrl(url)).toEqual({ store, externalId, canonicalUrl });
   });
 
-  it("eMAG: codul din /pd/, fără parametri de tracking", () => {
-    expect(parseProductUrl("https://www.emag.ro/telefon-demo-128gb/pd/dq1abcbbm/?ref=hp_prod&X-Search-Id=1")).toEqual({
-      store: "emag",
-      externalId: "DQ1ABCBBM",
-      canonicalUrl: "https://www.emag.ro/telefon-demo-128gb/pd/DQ1ABCBBM/",
-    });
-  });
-
-  it("Altex: doar paginile /cpd/", () => {
-    expect(parseProductUrl("https://altex.ro/televizor-demo/cpd/UHD55X/?utm_source=x")).toEqual({
-      store: "altex",
-      externalId: "UHD55X",
-      canonicalUrl: "https://altex.ro/televizor-demo/cpd/UHD55X/",
-    });
-    expect(parseProductUrl("https://altex.ro/televizoare/cpl/")).toBeNull();
-    expect(parseProductUrl("https://altex.ro/cauta/?q=televizor")).toBeNull();
-  });
-
-  it("Amazon: ASIN din /dp/ sau /gp/product/, pe domeniul original", () => {
-    expect(parseProductUrl("https://www.amazon.de/Some-Product/dp/B0ABCDEF12/ref=sr_1_1?keywords=x")).toEqual({
-      store: "amazon",
-      externalId: "B0ABCDEF12",
-      canonicalUrl: "https://www.amazon.de/dp/B0ABCDEF12",
-    });
-    expect(parseProductUrl("amazon.com/gp/product/b0abcdef12")?.externalId).toBe("B0ABCDEF12");
-    expect(parseProductUrl("https://www.amazon.com/s?k=headphones")).toBeNull();
-  });
-
-  it("refuză magazinele necunoscute și linkurile fără produs", () => {
-    expect(parseProductUrl("https://www.example.com/pd/ABC/")).toBeNull();
-    expect(parseProductUrl("https://www.emag.ro/telefoane/c")).toBeNull();
+  it.each([
+    "https://altex.ro/televizoare/cpl/",
+    "https://altex.ro/cauta/?q=televizor",
+    "https://www.amazon.com/s?k=headphones",
+    "https://www.forit.ro/memorii-usb/",
+    "https://carrefour.ro/telefoane",
+    "https://www.elefant.ro/list/jucarii",
+    "https://www.notino.ro/parfumuri/",
+    "https://www.aboutyou.ro/c/femei/pantofi-20208",
+    "https://epantofi.ro/c/femei",
+    "https://jysk.ro/baie/prosoape",
+    "https://www.example.com/pd/ABC/",
+  ])("nu e un produs: %s", (url) => {
+    expect(parseProductUrl(url)).toBeNull();
   });
 });
 
 describe("titleFromUrl", () => {
-  it("face un titlu provizoriu din slug", () => {
-    expect(titleFromUrl("https://www.emag.ro/casti-wireless-demo-negru/pd/D1/")).toBe("Casti wireless demo negru");
+  it("face un titlu provizoriu din slug, fără cod", () => {
+    expect(titleFromUrl("https://altex.ro/casti-wireless-demo-negru/cpd/D1/")).toBe("Casti wireless demo negru");
+    expect(titleFromUrl("https://www.forit.ro/aspirator-vertical-test-bp602303")).toBe("Aspirator vertical test");
   });
 
   it("întoarce null când nu există slug", () => {

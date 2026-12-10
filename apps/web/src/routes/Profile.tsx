@@ -1,5 +1,7 @@
 import {
   ChangePasswordInput,
+  SIZE_OPTIONS,
+  SizeKind,
   UpdateAccountInput,
   type StoreCode,
   type User,
@@ -443,6 +445,48 @@ function SettingsPanel({ only }: { only: "notificari" | "preferinte" }) {
                   />
                   {STORE_NAME[store]}
                 </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <fieldset className="mt-7">
+          <legend className="text-[15px] font-medium text-ink">Mărimile tale</legend>
+          <p className="mt-0.5 text-sm text-ink-2">
+            Le alegem dinainte când adaugi un produs cu mărimi și în filtrele căutării. Apasă din nou ca să ștergi una.
+          </p>
+          <div className="mt-3 flex flex-col gap-4">
+            {SizeKind.options.map((kind) => {
+              const current = s.preferences.sizes[kind];
+              return (
+                <div key={kind} role="radiogroup" aria-label={`Mărimea ta la ${SIZE_OPTIONS[kind].name.toLowerCase()}`}>
+                  <p className="mb-2 text-sm text-ink-2">
+                    {SIZE_OPTIONS[kind].name}
+                    {current ? <span className="text-ink">: {current}</span> : ": nealeasă"}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SIZE_OPTIONS[kind].sizes.map((size) => {
+                      const on = current === size;
+                      return (
+                        <button
+                          key={size}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          onClick={() => prefs({ sizes: { ...s.preferences.sizes, [kind]: on ? null : size } })}
+                          className={cn(
+                            "inline-flex h-11 min-w-11 items-center justify-center rounded-xl border px-3 text-[15px] tabular-nums transition-[background-color,border-color,color,scale,translate] duration-150 active:scale-[0.97] pointer-fine:hover:-translate-y-px",
+                            on
+                              ? "border-link/60 bg-accent/15 font-medium text-ink"
+                              : "border-line-strong text-ink-2 hover:border-ink/40 hover:text-ink",
+                          )}
+                        >
+                          {size}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
           </div>

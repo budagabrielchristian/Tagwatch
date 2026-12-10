@@ -10,9 +10,9 @@ describe("căutarea după nume", () => {
   });
 
   it("filtrează după magazin", () => {
-    const r = searchCatalog("televizor emag", []);
+    const r = searchCatalog("televizor forit", []);
     expect(r.length).toBeGreaterThan(0);
-    expect(r.every((x) => x.store === "emag")).toBe(true);
+    expect(r.every((x) => x.store === "forit")).toBe(true);
   });
 
   it("nu caută sub două litere", () => {
@@ -24,6 +24,7 @@ describe("căutarea după nume", () => {
       const parsed = parseProductUrl(c.url);
       expect(parsed?.store).toBe(c.store);
       expect(parsed?.externalId).toBe(c.externalId);
+      expect(c.url.toLowerCase()).toContain("demo");
     }
   });
 });

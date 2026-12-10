@@ -1,0 +1,609 @@
+import {
+  SIZE_OPTIONS,
+  sizeKindFor,
+  type SearchResult,
+  type SizeKind,
+} from "@tagwatch/shared";
+import { Check, SlidersHorizontal, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { toast } from "sonner";
+import { useSettings } from "@/api/auth";
+import { productKey, useAddProduct, useProducts, useSearchAll } from "@/api/queries";
+import { inputClass } from "@/components/TextField";
+import { SizePicker, sizeKey, type SearchPick } from "@/components/ProductSearch";
+import { STORE_NAME } from "@/components/StoreChip";
+import { Switch } from "@/components/Switch";
+import { cn } from "@/lib/cn";
+import { formatMoney, formatPct } from "@/lib/format";
+import { dur, ease } from "@/motion/tokens";
+
+type Sort = "relevanta" | "pret-crescator" | "pret-descrescator" | "reducere";
+
+const SORTS: { value: Sort; label: string }[] = [
+  { value: "relevanta", label: "Relevanță" },
+  { value: "pret-crescator", label: "Preț crescător" },
+  { value: "pret-descrescator", label: "Preț descrescător" },
+  { value: "reducere", label: "Reducerea cea mai mare" },
+];
+
+/** Filtrele stau în link (`?q=…&cat=…&marime=shoes:38`), ca o căutare filtrată să se poată trimite cuiva. */
+function useFilters() {
+  const [params, setParams] = useSearchParams();
+  const list = (key: string) => params.getAll(key);
+  const num = (key: string) => {
+    const v = Number(params.get(key));
+    return params.get(key) && Number.isFinite(v) && v > 0 ? v : null;
+  };
+  const filters = {
+    q: params.get("q") ?? "",
+    categories: list("cat"),
+    stores: list("magazin"),
+    colors: list("culoare"),
+    sizes: list("marime"),
+    min: num("min"),
+    max: num("max"),
+    discounted: params.get("reduse") === "1",
+    sort: (SORTS.some((s) => s.value === params.get("sort")) ? params.get("sort") : "relevanta") as Sort,
+  };
+  const update = (patch: Record<string, string | string[] | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(patch)) {
+      next.delete(key);
+      for (const v of value == null ? [] : Array.isArray(value) ? value : [value]) if (v !== "") next.append(key, v);
+    }
+    setParams(next, { replace: true });
+  };
+  const toggle = (key: string, value: string) => {
+    const current = list(key);
+    update({ [key]: current.includes(value) ? current.filter((v) => v !== value) : [...current, value] });
+  };
+  return { filters, update, toggle };
+}
+
+export type Filters = ReturnType<typeof useFilters>["filters"];
+
+/** Variantele care se potrivesc cu mărimile alese (în stoc sau fără date), pentru tipul de mărime al produsului. */
+function matchingVariants(r: SearchResult, sizes: string[]) {
+  const kind = sizeKindFor(r.category);
+  if (!kind || !r.variants) return [];
+  const wanted = sizes.filter((s) => s.startsWith(`${kind}:`)).map((s) => s.slice(kind.length + 1));
+  return r.variants.filter((v) => wanted.includes(v.label) && v.inStock !== false);
+}
+
+/** Prețul de afișat: al mărimii alese, dacă e una, altfel al produsului. */
+function effectivePrice(r: SearchResult, sizes: string[]): number | null {
+  const m = matchingVariants(r, sizes).map((v) => v.priceBani).filter((p): p is number => p != null);
+  return m.length ? Math.min(...m) : r.priceBani;
+}
+
+const discountOf = (r: SearchResult) =>
+  r.listPriceBani != null && r.priceBani != null && r.listPriceBani > r.priceBani ? 1 - r.priceBani / r.listPriceBani : null;
+
+/** Curs aproximativ, folosit numai ca să ordonăm laolaltă prețurile în lei și în euro. */
+const EUR_RON = 5;
+
+export function applyFilters(results: SearchResult[], f: Filters): SearchResult[] {
+  const out = results.filter((r) => {
+    if (f.categories.length && !f.categories.includes(r.category ?? "")) return false;
+    if (f.stores.length && !f.stores.includes(r.store)) return false;
+    if (f.colors.length && !f.colors.includes(r.color ?? "")) return false;
+    if (f.sizes.length && matchingVariants(r, f.sizes).length === 0) return false;
+    if (f.discounted && discountOf(r) == null) return false;
+    const price = effectivePrice(r, f.sizes);
+    // Intervalul de preț e în lei; produsele în euro (Amazon) nu se compară cu el.
+    if ((f.min != null || f.max != null) && (price == null || r.currency !== "RON")) return false;
+    if (f.min != null && price! < f.min * 100) return false;
+    if (f.max != null && price! > f.max * 100) return false;
+    return true;
+  });
+  // Doar pentru ordonare: euro (Amazon) aproximat în lei, ca 39,99 € să nu iasă înaintea unor căști de 60 de lei.
+  const price = (r: SearchResult) => {
+    const p = effectivePrice(r, f.sizes);
+    return p == null ? Infinity : r.currency === "EUR" ? p * EUR_RON : p;
+  };
+  if (f.sort === "pret-crescator") out.sort((a, b) => price(a) - price(b));
+  if (f.sort === "pret-descrescator") out.sort((a, b) => (price(b) === Infinity ? -1 : price(b)) - (price(a) === Infinity ? -1 : price(a)));
+  if (f.sort === "reducere") out.sort((a, b) => (discountOf(b) ?? -1) - (discountOf(a) ?? -1));
+  return out;
+}
+
+/** Valorile unui filtru, cu câte produse are fiecare, în ordinea alfabetică. */
+function facet(results: SearchResult[], pick: (r: SearchResult) => string | null): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const r of results) {
+    const v = pick(r);
+    if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => a[0].localeCompare(b[0], "ro"));
+}
+
+export function Search() {
+  const { filters: f, update, toggle } = useFilters();
+  const { data: results, isPending, isError } = useSearchAll(f.q);
+  const { data: settings } = useSettings();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const all = results ?? [];
+  const shown = useMemo(() => applyFilters(all, f), [all, f]);
+  const kinds = useMemo(
+    () => SizeKindsIn(all),
+    [all],
+  );
+  const activeCount =
+    f.categories.length + f.stores.length + f.colors.length + f.sizes.length + (f.min != null || f.max != null ? 1 : 0) + (f.discounted ? 1 : 0);
+
+  const mySizes = kinds
+    .map((k) => (settings?.preferences.sizes[k] ? `${k}:${settings.preferences.sizes[k]}` : null))
+    .filter((x): x is string => x != null);
+
+  if (f.q.trim().length < 2) {
+    return (
+      <div className="rounded-[20px] bg-surface-2 px-6 py-16 text-center">
+        <h1 className="text-xl font-medium text-ink">Caută un produs</h1>
+        <p className="mt-2 text-ink-2">Scrie cel puțin două litere în câmpul de căutare de sus.</p>
+      </div>
+    );
+  }
+
+  const panel = (
+    <FilterPanel
+      all={all}
+      f={f}
+      kinds={kinds}
+      mySizes={mySizes}
+      update={update}
+      toggle={toggle}
+    />
+  );
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-[clamp(1.5rem,2.6vw,2rem)] font-normal leading-tight tracking-[-0.03em] text-ink">
+            Rezultate pentru „{f.q.trim()}”
+          </h1>
+          <p className="mt-1 text-[15px] text-ink-2" aria-live="polite">
+            {isPending ? "Căutăm…" : `${shown.length} din ${all.length} produse`}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((o) => !o)}
+            aria-expanded={filtersOpen}
+            aria-controls="filtre-mobil"
+            className="inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong px-4 text-[15px] text-ink transition-colors duration-150 hover:bg-surface-2 lg:hidden"
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Filtre{activeCount ? ` (${activeCount})` : ""}
+          </button>
+          <label className="flex items-center gap-2 text-[15px] text-ink-2">
+            <span className="hidden sm:inline">Ordonează</span>
+            <select
+              value={f.sort}
+              onChange={(e) => update({ sort: e.target.value === "relevanta" ? null : e.target.value })}
+              aria-label="Ordonează rezultatele"
+              className={cn(inputClass, "h-11 w-auto cursor-pointer pr-8 [color-scheme:dark]")}
+            >
+              {SORTS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <AnimatePresence initial={false}>
+        {filtersOpen && (
+          <motion.div
+            id="filtre-mobil"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1, transition: { duration: dur.base, ease: ease.out } }}
+            exit={{ height: 0, opacity: 0, transition: { duration: dur.fast } }}
+            className="overflow-hidden lg:hidden"
+          >
+            <div className="rounded-[20px] border border-line bg-surface p-5">{panel}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="grid items-start gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <aside aria-label="Filtre" className="sticky top-24 hidden max-h-[calc(100vh-7rem)] overflow-y-auto pr-1 lg:block">
+          {panel}
+        </aside>
+
+        <section aria-label="Rezultate" className="min-w-0">
+          {isError ? (
+            <p className="rounded-[20px] bg-surface-2 p-8 text-center text-up">Căutarea n-a mers. Încearcă din nou.</p>
+          ) : isPending ? (
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {Array.from({ length: 6 }, (_, i) => (
+                <li key={i} className="h-80 animate-pulse rounded-[20px] border border-line bg-surface" />
+              ))}
+            </ul>
+          ) : shown.length === 0 ? (
+            <div className="rounded-[20px] bg-surface-2 px-6 py-14 text-center">
+              <p className="text-lg text-ink">
+                {all.length ? "Niciun produs nu trece de filtrele alese." : `Niciun produs găsit pentru „${f.q.trim()}”.`}
+              </p>
+              {activeCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => update({ cat: null, magazin: null, culoare: null, marime: null, min: null, max: null, reduse: null })}
+                  className="mt-4 inline-flex h-11 items-center rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
+                >
+                  Șterge filtrele
+                </button>
+              )}
+            </div>
+          ) : (
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {shown.map((r) => (
+                <ResultCard key={productKey(r)} r={r} sizes={f.sizes} query={f.q} />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function SizeKindsIn(results: SearchResult[]): SizeKind[] {
+  const kinds = new Set<SizeKind>();
+  for (const r of results) {
+    const k = sizeKindFor(r.category);
+    if (k && r.variants?.length) kinds.add(k);
+  }
+  return (["shoes", "clothes", "jeans"] as const).filter((k) => kinds.has(k));
+}
+
+function FilterPanel({
+  all,
+  f,
+  kinds,
+  mySizes,
+  update,
+  toggle,
+}: {
+  all: SearchResult[];
+  f: Filters;
+  kinds: SizeKind[];
+  mySizes: string[];
+  update: (patch: Record<string, string | string[] | null>) => void;
+  toggle: (key: string, value: string) => void;
+}) {
+  const categories = facet(all, (r) => r.category);
+  const stores = facet(all, (r) => r.store);
+  const colors = facet(all, (r) => r.color);
+  const sizesIn = (kind: SizeKind) => {
+    const present = new Set(all.filter((r) => sizeKindFor(r.category) === kind).flatMap((r) => r.variants?.map((v) => v.label) ?? []));
+    return SIZE_OPTIONS[kind].sizes.filter((s) => present.has(s));
+  };
+  const usingMine = mySizes.length > 0 && mySizes.every((s) => f.sizes.includes(s)) && f.sizes.length === mySizes.length;
+
+  return (
+    <div className="flex flex-col gap-7">
+      <Toggle
+        label="Doar produse reduse"
+        hint="Cu preț tăiat anunțat de magazin. Verdictul îl afli după ce urmărești produsul."
+        checked={f.discounted}
+        onChange={(v) => update({ reduse: v ? "1" : null })}
+      />
+
+      {categories.length > 1 && (
+        <Group title="Categorie">
+          {categories.map(([c, n]) => (
+            <CheckRow key={c} label={c} count={n} checked={f.categories.includes(c)} onChange={() => toggle("cat", c)} />
+          ))}
+        </Group>
+      )}
+
+      {kinds.length > 0 && (
+        <Group title="Mărime">
+          {mySizes.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={usingMine}
+              onClick={() => update({ marime: usingMine ? null : mySizes })}
+              className={cn(
+                "mb-1 inline-flex h-11 w-fit items-center gap-2 rounded-xl border px-3 text-[14px] transition-[background-color,border-color,translate] duration-150 pointer-fine:hover:-translate-y-px",
+                usingMine ? "border-link/60 bg-accent/15 text-ink" : "border-line-strong text-ink-2 hover:text-ink",
+              )}
+            >
+              {usingMine && <Check size={14} aria-hidden="true" />}
+              Mărimile mele
+            </button>
+          )}
+          {kinds.map((kind) => (
+            <div key={kind} role="group" aria-label={`Mărime, ${SIZE_OPTIONS[kind].name.toLowerCase()}`}>
+              <p className="mb-1.5 text-[13px] text-ink-2">{SIZE_OPTIONS[kind].name}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {sizesIn(kind).map((s) => {
+                  const value = `${kind}:${s}`;
+                  const on = f.sizes.includes(value);
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => toggle("marime", value)}
+                      className={cn(
+                        "inline-flex h-11 min-w-11 items-center justify-center rounded-xl border px-2.5 text-[14px] tabular-nums transition-[background-color,border-color,color,translate] duration-150 pointer-fine:hover:-translate-y-px",
+                        on ? "border-link/60 bg-accent/15 font-medium text-ink" : "border-line-strong text-ink-2 hover:text-ink",
+                      )}
+                    >
+                      {s}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          <p className="text-[13px] text-ink-2">Arătăm produsele care au mărima aleasă și nu e epuizată.</p>
+        </Group>
+      )}
+
+      <Group title="Preț (lei)">
+        <PriceRange min={f.min} max={f.max} onChange={(min, max) => update({ min: min ? String(min) : null, max: max ? String(max) : null })} />
+      </Group>
+
+      {stores.length > 1 && (
+        <Group title="Magazin">
+          {stores.map(([s, n]) => (
+            <CheckRow
+              key={s}
+              label={STORE_NAME[s as SearchResult["store"]]}
+              count={n}
+              checked={f.stores.includes(s)}
+              onChange={() => toggle("magazin", s)}
+            />
+          ))}
+        </Group>
+      )}
+
+      {colors.length > 1 && (
+        <Group title="Culoare">
+          <div className="flex flex-wrap gap-1.5">
+            {colors.map(([c, n]) => {
+              const on = f.colors.includes(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggle("culoare", c)}
+                  className={cn(
+                    "inline-flex h-11 items-center gap-1.5 rounded-full border px-3 text-[14px] transition-[background-color,border-color,color,translate] duration-150 pointer-fine:hover:-translate-y-px",
+                    on ? "border-link/60 bg-accent/15 text-ink" : "border-line-strong text-ink-2 hover:text-ink",
+                  )}
+                >
+                  {c}
+                  <span className="tabular-nums text-ink-2">{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Group>
+      )}
+    </div>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-2 text-[15px] font-medium text-ink">{title}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+function CheckRow({ label, count, checked, onChange }: { label: string; count: number; checked: boolean; onChange: () => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 text-[15px] text-ink/85 transition-colors duration-150 hover:bg-surface-2">
+      <input type="checkbox" checked={checked} onChange={onChange} className="h-4 w-4 accent-[var(--c-accent)]" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="text-[13px] tabular-nums text-ink-2">{count}</span>
+    </label>
+  );
+}
+
+function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div>
+        <p className="text-[15px] font-medium text-ink">{label}</p>
+        <p className="mt-0.5 text-[13px] text-ink-2">{hint}</p>
+      </div>
+      <Switch label={label} checked={checked} onCheckedChange={onChange} />
+    </div>
+  );
+}
+
+/** Două câmpuri, aplicate la ieșirea din câmp sau la Enter, ca lista să nu sară la fiecare cifră. */
+function PriceRange({ min, max, onChange }: { min: number | null; max: number | null; onChange: (min: number | null, max: number | null) => void }) {
+  const [lo, setLo] = useState(min ? String(min) : "");
+  const [hi, setHi] = useState(max ? String(max) : "");
+  const commit = () => {
+    const a = Number(lo.replace(/\D/g, "")) || null;
+    const b = Number(hi.replace(/\D/g, "")) || null;
+    if (a !== min || b !== max) onChange(a, b);
+  };
+  const field = (value: string, set: (v: string) => void, label: string) => (
+    <label className="flex flex-1 flex-col gap-1 text-[13px] text-ink-2">
+      {label}
+      <input
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && commit()}
+        placeholder={label === "De la" ? "0" : "oricât"}
+        className={cn(inputClass, "tabular-nums")}
+      />
+    </label>
+  );
+  return (
+    <div className="flex items-end gap-2">
+      {field(lo, setLo, "De la")}
+      <span className="pb-3 text-ink-2" aria-hidden="true">
+        –
+      </span>
+      {field(hi, setHi, "Până la")}
+    </div>
+  );
+}
+
+function ResultCard({ r, sizes, query }: { r: SearchResult; sizes: string[]; query: string }) {
+  const navigate = useNavigate();
+  const add = useAddProduct();
+  const { data: products } = useProducts();
+  const [picking, setPicking] = useState(false);
+  const tracked = useMemo(() => new Map((products ?? []).map((p) => [productKey(p), p.id])), [products]);
+  const kind = sizeKindFor(r.category);
+  const variants = r.variants ?? [];
+  const matching = matchingVariants(r, sizes);
+  const price = effectivePrice(r, sizes);
+  const discount = discountOf(r);
+  const trackedId = tracked.get(productKey(r));
+  const trackedVariants = variants.filter((v) => {
+    const k = sizeKey(v.url);
+    return k ? tracked.has(k) : false;
+  });
+
+  const track = (pick: SearchPick) =>
+    add.mutate(pick, {
+      onSuccess: (p) =>
+        toast(`Urmărești acum: ${p.title}${p.variant ? `, ${p.variant}` : ""}`, {
+          description: "Îi citim prețul în câteva secunde.",
+          action: { label: "Deschide", onClick: () => navigate(`/p/${p.id}`) },
+        }),
+      onError: (e) => toast.error(e.message),
+    });
+
+  // Cu o singură mărime aleasă în filtre, butonul o urmărește direct.
+  const direct = matching.length === 1 ? matching[0]! : null;
+  const directKey = direct ? sizeKey(direct.url) : null;
+  const openId = trackedId ?? (directKey ? tracked.get(directKey) : undefined);
+
+  return (
+    <li className="flex flex-col">
+      <article className="group flex flex-1 flex-col rounded-[20px] border border-line bg-surface p-2 transition-[translate,border-color] duration-200 pointer-fine:hover:-translate-y-0.5 pointer-fine:hover:border-line-strong">
+        <div className="aspect-[4/3] overflow-hidden rounded-xl bg-surface-2">
+          {r.imageUrl ? (
+            <img
+              src={r.imageUrl}
+              alt=""
+              loading="lazy"
+              data-source="stand-in"
+              className="h-full w-full object-cover transition-transform duration-[400ms] ease-out group-hover:scale-[1.03]"
+            />
+          ) : (
+            <span className="photo-empty flex h-full w-full items-center justify-center font-mono text-sm text-ink-2">
+              {STORE_NAME[r.store]}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-1 flex-col px-2 pb-2 pt-3">
+          <p className="text-[13px] font-medium text-ink-2">
+            {STORE_NAME[r.store]}
+            {r.category && <> · {r.category}</>}
+            {r.color && <> · {r.color}</>}
+          </p>
+          <h2 className="mt-1 line-clamp-2 min-h-12 text-base font-medium leading-6 text-ink">{r.title}</h2>
+
+          <div className="mt-3 flex flex-wrap items-baseline gap-x-2">
+            {price != null ? (
+              <span className="text-[22px] font-medium leading-7 tracking-[-0.02em] text-ink tabular-nums">
+                {matching.length === 0 && variants.some((v) => v.priceBani !== r.priceBani) ? "de la " : ""}
+                {formatMoney(price, r.currency)}
+              </span>
+            ) : (
+              <span className="text-base text-ink-2">Nu există date</span>
+            )}
+            {discount != null && matching.length === 0 && (
+              <>
+                <span className="text-[15px] text-ink-2 line-through tabular-nums">{formatMoney(r.listPriceBani!, r.currency)}</span>
+                <span className="text-[13px] font-medium text-down tabular-nums">{formatPct(-discount, { signed: true })}</span>
+              </>
+            )}
+          </div>
+
+          <p className="mt-1 text-[13px] text-ink-2">
+            {direct
+              ? `${kind ? `Mărimea ${direct.label}` : direct.label}: ${direct.inStock === null ? "stoc: nu există date" : "în stoc"}`
+              : variants.length
+                ? `${variants.length} ${kind ? "mărimi" : "variante"}, ${variants.filter((v) => v.inStock !== false).length} disponibile`
+                : " "}
+            {trackedVariants.length > 0 && <> · urmărești {trackedVariants.map((v) => v.label).join(", ")}</>}
+          </p>
+
+          <div className="mt-auto pt-4">
+            {openId ? (
+              <Link
+                to={`/p/${openId}`}
+                className="inline-flex h-11 items-center gap-1.5 rounded-lg px-3 text-[15px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+              >
+                <Check size={16} aria-hidden="true" />
+                Urmărit · deschide
+              </Link>
+            ) : (
+              <button
+                type="button"
+                aria-expanded={variants.length && !direct ? picking : undefined}
+                onClick={() => {
+                  if (direct) track({ url: direct.url, title: r.title, imageUrl: r.imageUrl, variant: direct.label });
+                  else if (variants.length) setPicking((v) => !v);
+                  else track({ url: r.url, title: r.title, imageUrl: r.imageUrl });
+                }}
+                className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
+              >
+                {direct
+                  ? `Urmărește ${kind ? `mărimea ${direct.label}` : direct.label}`
+                  : variants.length
+                    ? picking
+                      ? "Închide"
+                      : kind
+                        ? "Alege mărimea"
+                        : "Alege varianta"
+                    : "Urmărește"}
+                {picking && <X size={15} aria-hidden="true" />}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <AnimatePresence initial={false}>
+          {picking && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1, transition: { duration: dur.base, ease: ease.out } }}
+              exit={{ height: 0, opacity: 0, transition: { duration: dur.fast } }}
+              className="overflow-hidden border-t border-line"
+            >
+              <SizePicker
+                product={r}
+                query={query}
+                tracked={tracked}
+                onBack={() => setPicking(false)}
+                onChoose={(v) => {
+                  const k = sizeKey(v.url);
+                  const existing = k ? tracked.get(k) : undefined;
+                  if (existing) navigate(`/p/${existing}`);
+                  else track({ url: v.url, title: r.title, imageUrl: r.imageUrl, variant: v.label });
+                  setPicking(false);
+                }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </article>
+    </li>
+  );
+}

@@ -48,7 +48,7 @@ export interface FetcherOptions {
   jitterMs?: number;
   timeoutMs?: number;
   maxBytes?: number;
-  /** Prima pauză după o blocare; se dublează la fiecare blocare la rând, până la o zi. */
+  /** Pauza după o blocare, apoi reîncercăm. Implicit 30 de minute; un `Retry-After` mai lung are prioritate. */
   backoffMs?: number;
   robotsTtlMs?: number;
   fetch?: typeof fetch;
@@ -60,7 +60,6 @@ export interface FetcherOptions {
 interface HostState {
   nextAt: number;
   blockedUntil: number;
-  strikes: number;
   queue: Promise<unknown>;
 }
 
@@ -106,7 +105,7 @@ export class PoliteFetcher {
   private state(host: string): HostState {
     let s = this.hosts.get(host);
     if (!s) {
-      s = { nextAt: 0, blockedUntil: 0, strikes: 0, queue: Promise.resolve() };
+      s = { nextAt: 0, blockedUntil: 0, queue: Promise.resolve() };
       this.hosts.set(host, s);
     }
     return s;
@@ -127,21 +126,17 @@ export class PoliteFetcher {
 
     const html = await this.readBody(res);
     const host = target.host;
-    const state = this.state(host);
 
     const reason = blockReason(res.status, html);
     if (reason) throw this.block(host, reason, res.headers.get("retry-after"));
-    if (res.status < 400) state.strikes = 0;
     return { url: target.href, status: res.status, html };
   }
 
-  /** Oprește magazinul: prima pauză `backoffMs`, apoi dublă la fiecare blocare la rând, cel mult o zi. */
+  /** Oprește magazinul `backoffMs` (30 de minute), sau cât cere `Retry-After` dacă e mai mult; apoi reîncercăm. */
   private block(host: string, reason: string, retryAfterHeader: string | null): BlockedError {
     const state = this.state(host);
-    state.strikes += 1;
-    const backoff = Math.min(this.o.backoffMs * 2 ** (state.strikes - 1), DAY);
     const retryAfter = retryAfterMs(retryAfterHeader, this.o.now());
-    state.blockedUntil = this.o.now() + Math.max(backoff, retryAfter ?? 0);
+    state.blockedUntil = this.o.now() + Math.max(this.o.backoffMs, retryAfter ?? 0);
     return new BlockedError(host, reason, state.blockedUntil);
   }
 

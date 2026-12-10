@@ -135,9 +135,12 @@ export const handlers = [
 
   http.get("/api/search", guarded(async ({ request }) => {
     await fast();
-    const q = new URL(request.url).searchParams.get("q") ?? "";
+    const params = new URL(request.url).searchParams;
+    const q = params.get("q") ?? "";
     const stores = auth.settings()?.preferences.stores;
-    return HttpResponse.json(searchCatalog(q, db.list()).filter((r) => !stores || stores.includes(r.store)));
+    // `all=1`: toate rezultatele, pentru pagina de căutare cu filtre; altfel primele 8, pentru lista de sub câmp.
+    const found = searchCatalog(q, db.list(), params.get("all") === "1" ? null : 8);
+    return HttpResponse.json(found.filter((r) => !stores || stores.includes(r.store)));
   })),
 
   /** Ce știm despre un link lipit înainte de a-l urmări: titlul, prețul și mărimile, dacă are. */

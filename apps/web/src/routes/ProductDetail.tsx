@@ -1,4 +1,4 @@
-import type { ProductDetail as Product, WatchRule } from "@tagwatch/shared";
+import { STORE_DATA, type ProductDetail as Product, type WatchRule } from "@tagwatch/shared";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -32,7 +32,8 @@ import { STORE_NAME } from "@/components/StoreChip";
 import { StrikePrice } from "@/components/StrikePrice";
 import { cheaperElsewhere, StoreOffers } from "@/components/StoreOffers";
 import { VerdictCard } from "@/components/VerdictCard";
-import { formatMoney, formatRelative } from "@/lib/format";
+import { lastKnown, NO_DATA, retryText } from "@/lib/availability";
+import { formatClock, formatMoney, formatRelative } from "@/lib/format";
 import { useFirstTime } from "@/lib/seen";
 import { referencePrice, VERDICT_META } from "@/lib/verdict-copy";
 import { crossfade } from "@/motion/presets";
@@ -100,6 +101,9 @@ function ProductView({ product: p }: { product: Product }) {
     p.verdict ? `verdict:${p.id}:${p.verdict.code}:${p.verdict.since}` : null,
   );
   const pending = p.scrape === "queued" || p.scrape === "fetching";
+  const blocked = p.scrape === "blocked";
+  const gone = p.scrape === "gone";
+  const lastPrice = lastKnown(p.history.map((d) => d.priceBani));
   const isDemo = p.id.startsWith("demo-");
   const existing = watches?.find((w) => w.productId === p.id);
   const dotColor = p.verdict
@@ -151,9 +155,12 @@ function ProductView({ product: p }: { product: Product }) {
             {p.variant && <>{p.variant} · </>}
             {pending
               ? "se verifică acum"
-              : p.lastCheckedAt
-                ? `verificat ${formatRelative(p.lastCheckedAt)}`
-                : "neverificat"}
+              : gone
+                ? "scos de pe site"
+                : p.lastCheckedAt
+                  ? `verificat ${formatRelative(p.lastCheckedAt)}`
+                  : "neverificat"}
+            {blocked && <span className="text-warn"> · {retryText(p.retryAt)}</span>}
           </p>
           <h1 className="text-[clamp(1.75rem,3vw,2.5rem)] font-normal leading-[1.1] tracking-[-0.03em] text-ink">
             {p.title}
@@ -196,15 +203,43 @@ function ProductView({ product: p }: { product: Product }) {
                 className="h-12 w-48 animate-pulse rounded bg-surface-2"
                 aria-label="Se citește prețul"
               />
+            ) : gone ? (
+              <div>
+                <p className="text-2xl font-semibold text-ink">Nu se mai vinde</p>
+                <p className="mt-1 text-[15px] text-ink-2">
+                  Magazinul a scos produsul de pe site.
+                  {lastPrice != null && <> Ultimul preț: <span className="tabular-nums">{formatMoney(lastPrice, p.currency)}</span>.</>}{" "}
+                  Istoricul rămâne mai jos.
+                </p>
+              </div>
             ) : (
               <p className="text-2xl font-semibold text-ink">Fără stoc</p>
+            )}
+            {!gone && !pending && (
+              <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-ink-2">
+                {p.inStock === null && (
+                  <div className="flex gap-1">
+                    <dt>Stoc:</dt>
+                    <dd className="font-medium text-ink/80">{NO_DATA}</dd>
+                  </div>
+                )}
+                {!STORE_DATA[p.store].listPrice && (
+                  <div className="flex gap-1">
+                    <dt>Preț tăiat:</dt>
+                    <dd className="font-medium text-ink/80">{NO_DATA}</dd>
+                  </div>
+                )}
+                {blocked && p.priceBani != null && (
+                  <div>Prețul e cel de la ultima citire reușită.</div>
+                )}
+              </dl>
             )}
             {cheaper && cheaper.priceBani != null && (
               <a
                 href="#magazine"
                 className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg text-[15px] text-ink-2 transition-colors duration-150 hover:text-ink"
               >
-                Mai ieftin la{" "}
+                {gone ? "Încă se vinde la" : "Mai ieftin la"}{" "}
                 <span className="font-medium text-down tabular-nums">
                   {STORE_NAME[cheaper.store]}: {formatMoney(cheaper.priceBani, cheaper.currency)}
                 </span>
@@ -223,11 +258,16 @@ function ProductView({ product: p }: { product: Product }) {
           </section>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!guest && (
+            {!guest && !blocked && !gone && (
               <RefreshButton
                 busy={pending}
                 onRefresh={() => refresh.mutate()}
               />
+            )}
+            {!guest && blocked && p.retryAt && (
+              <span className="inline-flex h-11 items-center px-2 text-sm text-ink-2">
+                Reîncercăm automat la {formatClock(p.retryAt)}
+              </span>
             )}
             {isDemo ? (
               <span className="inline-flex h-11 items-center px-2 text-sm text-ink-2">
@@ -346,7 +386,7 @@ function ProductView({ product: p }: { product: Product }) {
               </h2>
               <p className="mt-2 text-[15px] text-ink-2">
                 Cu un cont gratuit afli pe Telegram sau pe email când scade
-                prețul, și urmărești orice produs din eMAG, Altex, Amazon sau About You.
+                prețul, și urmărești orice produs din cele 9 magazine pe care le verificăm.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link

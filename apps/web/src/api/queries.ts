@@ -56,6 +56,17 @@ export function useSearch(term: string) {
   });
 }
 
+/** Toate rezultatele unei căutări, pentru pagina cu filtre. Filtrele se aplică pe loc, fără cereri noi. */
+export function useSearchAll(term: string) {
+  const q = term.trim();
+  return useQuery({
+    queryKey: ["search-all", q],
+    queryFn: ({ signal }) => api.searchAll(q, signal),
+    enabled: q.length >= 2,
+    staleTime: 60_000,
+  });
+}
+
 /** Ce știm despre un link lipit (titlu, preț, mărimi), înainte să fie urmărit. */
 export function usePreview(url: string | null) {
   return useQuery({
@@ -96,7 +107,8 @@ export function useAddProduct() {
         lastCheckedAt: null,
         addedAt: new Date().toISOString(),
         imageUrl: imageUrl ?? null,
-        variant: variant ? `mărimea ${variant}` : null,
+        variant: variant ?? null,
+        retryAt: null,
       };
       qc.setQueryData<ProductSummary[]>(keys.products, [optimistic, ...prev]);
       return { prev, tempId };

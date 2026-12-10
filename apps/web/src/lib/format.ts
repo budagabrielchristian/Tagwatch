@@ -63,3 +63,10 @@ export function pluralZile(n: number): string {
   if (n === 1) return "o zi";
   return n % 100 >= 20 || n % 100 === 0 ? `${n} de zile` : `${n} zile`;
 }
+
+const clockFmt = new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit" });
+
+/** Ora, ca „14:30”. */
+export function formatClock(iso: string): string {
+  return clockFmt.format(new Date(iso));
+}

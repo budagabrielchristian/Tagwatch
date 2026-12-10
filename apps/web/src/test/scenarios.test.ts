@@ -16,9 +16,10 @@ describe("scenariile demo", () => {
     expect([...codes].sort()).toEqual(["DATE_INSUFICIENTE", "EXAGERATA", "FALSA", "REALA", "UMFLATA"]);
   });
 
-  it("folosesc doar coduri demo, recunoscute de parser", () => {
+  it("folosesc doar linkuri demo, recunoscute de parser", () => {
     for (const s of SCENARIOS) {
-      expect(s.externalId).toContain("DEMO");
+      // Codurile unor magazine sunt doar cifre; „demo” din link arată că nu e un produs real.
+      expect(s.url.toLowerCase()).toContain("demo");
       expect(parseProductUrl(s.url)).toMatchObject({ store: s.store, externalId: s.externalId });
     }
   });

@@ -21,7 +21,7 @@ export const defaultSettings = (): UserSettings => ({
     weeklyDigest: false,
     quietHours: { enabled: true, from: "22:00", to: "08:00" },
   },
-  preferences: { stores: [...StoreCode.options], defaultMinDropPct: null },
+  preferences: { stores: [...StoreCode.options], defaultMinDropPct: null, sizes: { shoes: null, clothes: null, jeans: null } },
 });
 
 /** Contul demonstrativ: intră cu un clic din pagina de conectare, fără parolă cunoscută. */
@@ -40,12 +40,14 @@ function loadUsers(): StoredUser[] {
     const raw = localStorage.getItem(USERS_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as StoredUser[];
-      // Magazinele noi vin bifate pentru cine le avea bifate pe toate cele de dinainte.
+      // Magazinele s-au schimbat (eMAG a ieșit, au intrat cele pe care le putem citi): cine le avea pe toate
+      // bifate le primește pe toate noile; mărimile din profil pornesc goale.
       for (const u of saved) {
-        const s = u.settings.preferences.stores;
-        if (["emag", "altex", "amazon"].every((x) => s.includes(x as StoreCode))) {
-          for (const x of StoreCode.options) if (!s.includes(x)) s.push(x);
-        }
+        const prefs = u.settings.preferences;
+        const had = prefs.stores as string[];
+        const kept = StoreCode.options.filter((x) => had.includes(x));
+        prefs.stores = had.includes("emag") && had.length >= 3 ? [...StoreCode.options] : kept.length ? kept : [...StoreCode.options];
+        prefs.sizes ??= { shoes: null, clothes: null, jeans: null };
       }
       return saved;
     }

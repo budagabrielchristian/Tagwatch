@@ -122,7 +122,7 @@ describe("PoliteFetcher", () => {
     expect((await fetcher.get("https://s.ro/a")).html).toBe("A");
   });
 
-  it("nu încearcă să treacă de o pagină de verificare anti-bot și dublează pauza", async () => {
+  it("nu încearcă să treacă de o pagină de verificare anti-bot; reîncearcă după aceeași pauză", async () => {
     const challenge = () => html("<title>Just a moment...</title>", 403);
     const { fetcher, advance } = harness({ "https://s.ro/robots.txt": () => html(""), "https://s.ro/a": challenge });
     const e1 = await fetcher.get("https://s.ro/a").catch((e: unknown) => e);
@@ -130,7 +130,8 @@ describe("PoliteFetcher", () => {
     expect((e1 as BlockedError).reason).toMatch(/verificare/);
     advance(60_000);
     const e2 = (await fetcher.get("https://s.ro/a").catch((e: unknown) => e)) as BlockedError;
-    expect(e2.until - (e1 as BlockedError).until).toBeGreaterThanOrEqual(60_000 + 60_000);
+    // Pauza nu crește: a doua blocare se termină la o pauză după a doua încercare.
+    expect(e2.until - (e1 as BlockedError).until).toBe(60_000);
   });
 
   it("un 403 la robots.txt înseamnă blocare, nu „interzis”", async () => {

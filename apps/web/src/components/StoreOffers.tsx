@@ -1,23 +1,25 @@
 import type { StoreOffer } from "@tagwatch/shared";
 import { ArrowUpRight } from "lucide-react";
+import { NO_DATA, retryText, stockText } from "@/lib/availability";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatRelative } from "@/lib/format";
 import { STORE_NAME } from "./StoreChip";
 
-/** Ofertele în stoc, de la cea mai ieftină; cele fără stoc la final. */
+/** Se poate cumpăra acum, după ce știm: are preț, nu e fără stoc, magazinul a răspuns. */
+const buyable = (o: StoreOffer) => o.state === "ok" && o.priceBani != null && o.inStock !== false;
+
+/** Cele care se pot cumpăra, de la cea mai ieftină; apoi fără stoc, fără date și scoase de pe site. */
 export function sortOffers(offers: StoreOffer[]): StoreOffer[] {
-  return [...offers].sort((a, b) => {
-    if (a.inStock !== b.inStock) return a.inStock ? -1 : 1;
-    return (a.priceBani ?? Infinity) - (b.priceBani ?? Infinity);
-  });
+  const rank = (o: StoreOffer) => (buyable(o) ? 0 : o.state === "ok" ? 1 : o.state === "blocked" ? 2 : 3);
+  return [...offers].sort((a, b) => rank(a) - rank(b) || (a.priceBani ?? Infinity) - (b.priceBani ?? Infinity));
 }
 
 /** Cel mai ieftin magazin în stoc, dacă e altul decât cel urmărit și chiar mai ieftin. */
 export function cheaperElsewhere(offers: StoreOffer[]): StoreOffer | null {
   const own = offers.find((o) => o.tracked);
   const best = sortOffers(offers)[0];
-  if (!best || best.tracked || !best.inStock || best.priceBani == null) return null;
-  if (own?.inStock && own.priceBani != null && own.priceBani <= best.priceBani) return null;
+  if (!best || best.tracked || !buyable(best)) return null;
+  if (own && buyable(own) && own.priceBani! <= best.priceBani!) return null;
   return best;
 }
 
@@ -37,8 +39,8 @@ export function StoreOffers({
 }) {
   const sorted = sortOffers(offers);
   const own = offers.find((o) => o.tracked);
-  const ownPrice = own?.inStock ? own.priceBani : null;
-  const cheapest = sorted[0]?.inStock ? sorted[0] : null;
+  const ownPrice = own && buyable(own) ? own.priceBani : null;
+  const cheapest = sorted[0] && buyable(sorted[0]) ? sorted[0] : null;
 
   return (
     <section
@@ -64,7 +66,7 @@ export function StoreOffers({
       ) : (
         <ul className="-mx-2 flex flex-col">
           {sorted.map((o) => {
-            const diff = ownPrice != null && o.priceBani != null && !o.tracked ? o.priceBani - ownPrice : null;
+            const diff = ownPrice != null && buyable(o) && !o.tracked ? o.priceBani! - ownPrice : null;
             const best = o === cheapest && offers.length > 1;
             const Row = demo ? "div" : "a";
             return (
@@ -91,14 +93,28 @@ export function StoreOffers({
                       )}
                     </span>
                     <span className="mt-0.5 block text-[13px] text-ink-2">
-                      {o.inStock ? "în stoc" : "fără stoc"}
-                      {o.lastCheckedAt && <> · verificat {formatRelative(o.lastCheckedAt)}</>}
+                      {o.state === "blocked" ? (
+                        <span className="text-warn">{retryText(o.retryAt)}</span>
+                      ) : o.state === "gone" ? (
+                        "nu se mai vinde"
+                      ) : (
+                        <>
+                          {stockText(o.inStock)}
+                          {o.lastCheckedAt && <> · verificat {formatRelative(o.lastCheckedAt)}</>}
+                        </>
+                      )}
                     </span>
                   </span>
 
                   <span className="text-right">
-                    <span className={cn("block text-[17px] font-medium tabular-nums", o.inStock ? "text-ink" : "text-ink-2")}>
-                      {o.priceBani != null ? formatMoney(o.priceBani, o.currency) : "—"}
+                    <span className={cn("block text-[17px] font-medium tabular-nums", buyable(o) ? "text-ink" : "text-ink-2")}>
+                      {o.state === "gone"
+                        ? "—"
+                        : o.priceBani != null
+                          ? formatMoney(o.priceBani, o.currency)
+                          : o.inStock === false
+                            ? "fără stoc"
+                            : NO_DATA}
                     </span>
                     {diff != null && diff !== 0 && (
                       <span className={cn("block text-[13px] tabular-nums", diff < 0 ? "text-down" : "text-ink-2")}>

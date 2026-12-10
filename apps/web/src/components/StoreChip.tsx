@@ -2,13 +2,15 @@ import type { StoreCode } from "@tagwatch/shared";
 import { cn } from "@/lib/cn";
 
 export const STORE_NAME: Record<StoreCode, string> = {
-  emag: "eMAG",
   altex: "Altex",
   amazon: "Amazon",
-  aboutyou: "About You",
   forit: "Forit",
   carrefour: "Carrefour",
+  elefant: "Elefant",
+  notino: "Notino",
+  aboutyou: "About You",
   epantofi: "epantofi",
+  jysk: "JYSK",
 };
 
 /** Numele magazinului ca text, fără logo-uri: interfața rămâne monocromă. */
