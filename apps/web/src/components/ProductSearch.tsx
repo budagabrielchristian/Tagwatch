@@ -1,0 +1,363 @@
+import { parseProductUrl, type SearchResult } from "@tagwatch/shared";
+import { Check, Link2, LoaderCircle, Plus, Search, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { productKey, useSearch } from "@/api/queries";
+import { PENDING_SEARCH_KEY } from "./LockedSearch";
+import { cn } from "@/lib/cn";
+import { formatMoney } from "@/lib/format";
+import { pressTap } from "@/motion/presets";
+import { dur, ease, spring } from "@/motion/tokens";
+import { STORE_NAME } from "./StoreChip";
+
+export interface SearchPick {
+  url: string;
+  title?: string;
+  imageUrl?: string | null;
+}
+
+interface ProductSearchProps {
+  /** Produsele urmărite deja, după cheia stabilă: rezultatul lor deschide produsul în loc să-l adauge. */
+  tracked: Map<string, string>;
+  onTrack: (pick: SearchPick, from: DOMRect) => void;
+  onOpen: (id: string) => void;
+  inputRef?: Ref<HTMLInputElement>;
+  /** Varianta mică, din antet. */
+  compact?: boolean;
+}
+
+const fold = (c: string) => c.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** Cuvintele căutate, îngroșate în titlu. Litera cu diacritice rămâne una singură, așa că pozițiile se potrivesc. */
+function Highlight({ text, query }: { text: string; query: string }): ReactNode {
+  const words = fold(query).split(/\s+/).filter((w) => w.length > 1);
+  if (!words.length) return text;
+  const chars = [...text];
+  const folded = chars.map(fold).join("");
+  const on = new Array<boolean>(chars.length).fill(false);
+  for (const w of words) {
+    for (let i = folded.indexOf(w); i !== -1; i = folded.indexOf(w, i + 1)) {
+      for (let j = i; j < i + w.length; j++) on[j] = true;
+    }
+  }
+  const parts: { t: string; on: boolean }[] = [];
+  chars.forEach((c, i) => {
+    const last = parts.at(-1);
+    if (last && last.on === on[i]) last.t += c;
+    else parts.push({ t: c, on: on[i]! });
+  });
+  return parts.map((p, i) =>
+    p.on ? (
+      <mark key={i} className="bg-transparent font-semibold text-ink">
+        {p.t}
+      </mark>
+    ) : (
+      <Fragment key={i}>{p.t}</Fragment>
+    ),
+  );
+}
+
+/**
+ * Căutarea după numele produsului, în eMAG, Altex și Amazon (combobox ARIA).
+ * Un link lipit merge și el: devine un singur rezultat, „Urmărește produsul din link”.
+ */
+export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = false }: ProductSearchProps) {
+  const id = useId();
+  // Textul scris ca vizitator, înainte de cont, se reia o singură dată în căutarea mare.
+  const [initial] = useState(() => {
+    if (compact) return "";
+    try {
+      const v = sessionStorage.getItem(PENDING_SEARCH_KEY) ?? "";
+      sessionStorage.removeItem(PENDING_SEARCH_KEY);
+      return v;
+    } catch {
+      return "";
+    }
+  });
+  const [value, setValue] = useState(initial);
+  const [term, setTerm] = useState(initial);
+  const [open, setOpen] = useState(Boolean(initial));
+  const [active, setActive] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const localInput = useRef<HTMLInputElement | null>(null);
+
+  // Doherty: căutăm după o pauză scurtă de tastare, nu la fiecare literă.
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(value), 160);
+    return () => clearTimeout(t);
+  }, [value]);
+
+  const link = parseProductUrl(value.trim());
+  const search = useSearch(link ? "" : term);
+  const results: SearchResult[] = useMemo(() => (link ? [] : (search.data ?? [])), [link, search.data]);
+  const count = link ? 1 : results.length;
+  const short = !link && value.trim().length < 2;
+  const showPanel = open && !short;
+
+  useEffect(() => setActive(0), [term, link?.externalId]);
+
+  // Un clic în afara câmpului închide lista.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
+  const choose = (index: number) => {
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"] [data-thumb]`);
+    const from = (el ?? rootRef.current!).getBoundingClientRect();
+    if (link) {
+      const existing = tracked.get(productKey(link));
+      if (existing) onOpen(existing);
+      else onTrack({ url: value.trim() }, from);
+    } else {
+      const r = results[index];
+      if (!r) return;
+      const existing = tracked.get(productKey(r));
+      if (existing) onOpen(existing);
+      else onTrack({ url: r.url, title: r.title, imageUrl: r.imageUrl }, from);
+    }
+    setValue("");
+    setTerm("");
+    setOpen(false);
+  };
+
+  const optionId = (i: number) => `${id}-opt-${i}`;
+
+  return (
+    <div ref={rootRef} className="relative">
+      <label
+        htmlFor={id}
+        className={compact ? "sr-only" : "mb-2 block text-left text-[13px] font-medium leading-5 text-ink/75"}
+      >
+        Numele produsului sau linkul lui
+      </label>
+      <div
+        className={cn(
+          "flex items-center gap-2 border focus-within:border-link focus-within:ring-4 focus-within:ring-accent/25",
+          compact
+            ? "h-11 rounded-xl border-white/12 bg-white/[0.06] pl-3.5 pr-1.5 hover:bg-white/[0.09]"
+            : "h-16 rounded-2xl border-line-strong bg-surface pl-5 pr-2 shadow-[0_24px_60px_-28px_rgb(47_91_245/0.7)]",
+        )}
+      >
+        <Search size={compact ? 17 : 20} className="shrink-0 text-ink-2" aria-hidden="true" />
+        <input
+          ref={(el) => {
+            localInput.current = el;
+            if (typeof inputRef === "function") inputRef(el);
+            else if (inputRef) (inputRef as { current: HTMLInputElement | null }).current = el;
+          }}
+          id={id}
+          type="search"
+          role="combobox"
+          aria-expanded={showPanel}
+          aria-controls={`${id}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={showPanel && count > 0 ? optionId(active) : undefined}
+          aria-describedby={`${id}-hint`}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={compact ? "Caută un produs" : "căști, televizor 55 inch…"}
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown" && count) {
+              e.preventDefault();
+              setOpen(true);
+              setActive((a) => (a + 1) % count);
+            } else if (e.key === "ArrowUp" && count) {
+              e.preventDefault();
+              setActive((a) => (a - 1 + count) % count);
+            } else if (e.key === "Enter" && showPanel && count) {
+              e.preventDefault();
+              choose(active);
+            } else if (e.key === "Escape") {
+              if (open) setOpen(false);
+              else setValue("");
+            }
+          }}
+          className={cn(
+            "h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-2 [&::-webkit-search-cancel-button]:hidden",
+            compact ? "text-[15px]" : "text-[17px]",
+          )}
+        />
+        {value && (
+          <button
+            type="button"
+            aria-label="Golește căutarea"
+            onClick={() => {
+              setValue("");
+              setTerm("");
+            }}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        )}
+        {!value && (
+          <kbd className="mr-1 hidden h-6 items-center rounded-md border border-line px-1.5 font-mono text-xs text-ink-2 sm:inline-flex">
+            /
+          </kbd>
+        )}
+        {!compact && (
+        <motion.button
+          type="button"
+          whileTap={pressTap}
+          onClick={() => {
+            if (showPanel && count) choose(active);
+            else {
+              localInput.current?.focus();
+              setOpen(true);
+            }
+          }}
+          className="inline-flex h-12 shrink-0 items-center rounded-xl bg-accent px-5 text-[15px] font-medium text-on-accent transition-[background-color,translate] duration-[120ms] hover:bg-[color-mix(in_srgb,var(--c-accent)_86%,var(--c-ink))] hover:duration-150 pointer-fine:hover:-translate-y-px max-[420px]:px-4"
+        >
+          {showPanel && count ? "Urmărește" : "Caută"}
+        </motion.button>
+        )}
+      </div>
+      <p id={`${id}-hint`} className="sr-only">
+        Scrie numele produsului și alege-l din listă cu săgețile și Enter. Merge și un link de produs.
+      </p>
+
+      <AnimatePresence>
+        {showPanel && (
+          <motion.div
+            initial={{ opacity: 0, y: -10, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1, transition: spring.punchy }}
+            exit={{ opacity: 0, y: -6, scale: 0.98, transition: { duration: dur.fast, ease: ease.in } }}
+            style={{ transformOrigin: "top center" }}
+            className={cn(
+              "z-50 mt-2 overflow-hidden rounded-[20px] border border-line bg-surface text-left shadow-pop",
+              compact
+                ? "fixed inset-x-3 top-[64px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-[min(560px,calc(100vw-48px))]"
+                : "absolute inset-x-0 top-full",
+            )}
+          >
+            <ul
+              ref={listRef}
+              id={`${id}-list`}
+              role="listbox"
+              aria-label="Rezultate"
+              className="max-h-[min(440px,60vh)] overflow-y-auto overscroll-contain p-2"
+            >
+              {link && (
+                <Option id={optionId(0)} index={0} active={active === 0} onHover={setActive} onChoose={choose}>
+                  <span data-thumb className="photo-empty flex h-14 w-[72px] shrink-0 items-center justify-center rounded-xl text-ink-2">
+                    <Link2 size={18} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-medium text-ink">Urmărește produsul din link</span>
+                    <span className="block text-[13px] text-ink-2">{STORE_NAME[link.store]}</span>
+                  </span>
+                  <Action tracked={tracked.has(productKey(link))} />
+                </Option>
+              )}
+
+              {!link &&
+                results.map((r, i) => (
+                  <Option key={productKey(r)} id={optionId(i)} index={i} active={active === i} onHover={setActive} onChoose={choose}>
+                    <span data-thumb className="h-14 w-[72px] shrink-0 overflow-hidden rounded-xl">
+                      {r.imageUrl ? (
+                        <img src={r.imageUrl} alt="" loading="lazy" data-source="stand-in" className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="photo-empty block h-full w-full" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-1 text-[15px] text-ink/85">
+                        <Highlight text={r.title} query={term} />
+                      </span>
+                      <span className="mt-0.5 block text-[13px] text-ink-2">
+                        {STORE_NAME[r.store]}
+                        {r.priceBani != null && (
+                          <>
+                            {" · "}
+                            <span className="font-medium text-ink tabular-nums">{formatMoney(r.priceBani, r.currency)}</span>
+                          </>
+                        )}
+                      </span>
+                    </span>
+                    <Action tracked={tracked.has(productKey(r))} />
+                  </Option>
+                ))}
+
+              {!link && search.isFetching && results.length === 0 && (
+                <li className="flex items-center gap-2 px-3 py-4 text-[15px] text-ink-2" role="presentation">
+                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                  Căutăm în eMAG, Altex și Amazon
+                </li>
+              )}
+              {!link && !search.isFetching && search.isSuccess && results.length === 0 && (
+                <li className="px-3 py-4 text-[15px] text-ink-2" role="presentation">
+                  Niciun produs găsit pentru „{term.trim()}”. Încearcă alte cuvinte sau lipește linkul produsului.
+                </li>
+              )}
+              {!link && search.isError && (
+                <li className="px-3 py-4 text-[15px] text-up" role="presentation">
+                  Căutarea n-a mers. Încearcă din nou.
+                </li>
+              )}
+            </ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Option({
+  id,
+  index,
+  active,
+  onHover,
+  onChoose,
+  children,
+}: {
+  id: string;
+  index: number;
+  active: boolean;
+  onHover: (i: number) => void;
+  onChoose: (i: number) => void;
+  children: ReactNode;
+}) {
+  return (
+    <li
+      id={id}
+      role="option"
+      aria-selected={active}
+      data-index={index}
+      onPointerMove={() => !active && onHover(index)}
+      onPointerDown={(e) => e.preventDefault()}
+      onClick={() => onChoose(index)}
+      className={cn(
+        "flex min-h-[72px] cursor-pointer items-center gap-3 rounded-xl p-2 pr-3 transition-colors duration-100",
+        active && "bg-surface-2",
+      )}
+    >
+      {children}
+    </li>
+  );
+}
+
+function Action({ tracked }: { tracked: boolean }) {
+  return tracked ? (
+    <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-ink-2">
+      <Check size={15} aria-hidden="true" />
+      Urmărit
+    </span>
+  ) : (
+    <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-link">
+      <Plus size={15} aria-hidden="true" />
+      Urmărește
+    </span>
+  );
+}

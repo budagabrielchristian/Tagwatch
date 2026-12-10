@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+*.tsbuildinfo
+
+# Stare locală a uneltelor (profil Chrome, istoric de verificări)
+.taste-skill/
+.claude/settings.local.json

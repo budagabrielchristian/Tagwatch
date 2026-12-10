@@ -1,0 +1,476 @@
+import type { ProductDetail as Product, WatchRule } from "@tagwatch/shared";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  ChartLine,
+  Table2,
+  Trash,
+} from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { AlertDialog } from "radix-ui";
+import { useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { useMe } from "@/api/auth";
+import { ApiError } from "@/api/client";
+import { toast } from "sonner";
+import {
+  useDeleteProduct,
+  useProduct,
+  useRefreshProduct,
+  useUpsertWatch,
+  useWatches,
+} from "@/api/queries";
+import { AlertForm } from "@/components/alerts/AlertForm";
+import { BellButton } from "@/components/alerts/BellButton";
+import { Button, IconButton } from "@/components/Button";
+import { ChartTable } from "@/components/chart/ChartTable";
+import { PriceChart } from "@/components/chart/PriceChart";
+import { DropChip, PriceDelta } from "@/components/PriceDelta";
+import { RangeToggle, type Range } from "@/components/RangeToggle";
+import { RefreshButton } from "@/components/RefreshButton";
+import { STORE_NAME } from "@/components/StoreChip";
+import { StrikePrice } from "@/components/StrikePrice";
+import { VerdictCard } from "@/components/VerdictCard";
+import { formatMoney, formatRelative } from "@/lib/format";
+import { useFirstTime } from "@/lib/seen";
+import { referencePrice, VERDICT_META } from "@/lib/verdict-copy";
+import { crossfade } from "@/motion/presets";
+import { dur, ease } from "@/motion/tokens";
+
+export function ProductDetail() {
+  const { id = "" } = useParams();
+  const { data, isLoading, isError, error } = useProduct(id);
+  const { data: me } = useMe();
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-4" aria-label="Se încarcă">
+        <div className="h-6 w-40 animate-pulse rounded bg-surface-2" />
+        <div className="h-8 w-2/3 animate-pulse rounded bg-surface-2" />
+        <div className="h-72 animate-pulse rounded-[20px] border border-line bg-surface" />
+      </div>
+    );
+  }
+  if (isError && !me && error instanceof ApiError && error.status === 401) {
+    return (
+      <div className="mx-auto max-w-md rounded-[20px] border border-line bg-surface p-8 text-center">
+        <p className="text-lg text-ink">Produsul e într-o listă privată.</p>
+        <p className="mt-1 text-[15px] text-ink-2">
+          Intră în cont ca să-l vezi.
+        </p>
+        <Link
+          to={`/conectare?next=${encodeURIComponent(`/p/${id}`)}`}
+          className="mt-5 inline-flex h-11 items-center rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent"
+        >
+          Intră în cont
+        </Link>
+      </div>
+    );
+  }
+  if (isError || !data) {
+    return (
+      <div className="rounded-[20px] border border-line bg-surface p-8 text-center">
+        <p className="text-sm text-ink">Nu am găsit produsul.</p>
+        <Link
+          to="/"
+          className="mt-3 inline-block text-sm font-medium text-ink underline underline-offset-4"
+        >
+          Înapoi la produse
+        </Link>
+      </div>
+    );
+  }
+  return <ProductView key={data.id} product={data} />;
+}
+
+function ProductView({ product: p }: { product: Product }) {
+  const navigate = useNavigate();
+  const { data: me } = useMe();
+  const guest = !me;
+  const refresh = useRefreshProduct(p.id);
+  const del = useDeleteProduct();
+  const upsert = useUpsertWatch();
+  const { data: watches } = useWatches(!guest);
+  const [range, setRange] = useState<Range>("90");
+  const [table, setTable] = useState(false);
+  const [ring, setRing] = useState(0);
+  const firstChart = useFirstTime(`chart:${p.id}`);
+  const revealVerdict = useFirstTime(
+    p.verdict ? `verdict:${p.id}:${p.verdict.code}:${p.verdict.since}` : null,
+  );
+  const pending = p.scrape === "queued" || p.scrape === "fetching";
+  const isDemo = p.id.startsWith("demo-");
+  const existing = watches?.find((w) => w.productId === p.id);
+  const dotColor = p.verdict
+    ? VERDICT_META[p.verdict.code].color
+    : "var(--c-ink)";
+  const ref = referencePrice(p);
+
+  const saveAlert = (rule: WatchRule, minDropPct: number | null) => {
+    upsert.mutate(
+      { productId: p.id, rule, minDropPct },
+      { onError: (e) => toast.error(e.message) },
+    );
+    setRing((r) => r + 1);
+    toast("Alerta e pornită.", {
+      description: "Primești un mesaj când se îndeplinește condiția.",
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Link
+        to="/"
+        className="inline-flex h-11 w-fit items-center gap-1.5 rounded-lg text-[15px] text-ink-2 transition-colors duration-150 hover:text-ink"
+      >
+        <ArrowLeft size={16} aria-hidden="true" />
+        {guest ? "Prima pagină" : "Produsele mele"}
+      </Link>
+
+      <header className="grid items-start gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-12">
+        <div className="aspect-[4/3] overflow-hidden rounded-[20px] bg-surface-2">
+          {p.imageUrl ? (
+            <img
+              src={p.imageUrl.replace(/-640.webp$/, "-1280.webp")}
+              alt=""
+              data-source="stand-in"
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <span className="photo-empty flex h-full w-full items-center justify-center font-mono text-sm text-ink-2">
+              {STORE_NAME[p.store]}
+            </span>
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <p className="text-[13px] font-medium text-ink-2" aria-live="polite">
+            {STORE_NAME[p.store]} ·{" "}
+            {pending
+              ? "se verifică acum"
+              : p.lastCheckedAt
+                ? `verificat ${formatRelative(p.lastCheckedAt)}`
+                : "neverificat"}
+          </p>
+          <h1 className="text-[clamp(1.75rem,3vw,2.5rem)] font-normal leading-[1.1] tracking-[-0.03em] text-ink">
+            {p.title}
+          </h1>
+
+          <section aria-label="Prețul de acum" className="mt-2">
+            {p.priceBani != null ? (
+              <>
+                <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+                  <p className="text-5xl font-medium tracking-[-0.04em] text-ink tabular-nums">
+                    {formatMoney(p.priceBani, p.currency)}
+                  </p>
+                  {p.listPriceBani != null && p.listPriceBani > p.priceBani && (
+                    <span className="pb-1.5 text-lg">
+                      <StrikePrice
+                        bani={p.listPriceBani}
+                        currency={p.currency}
+                        reveal={revealVerdict}
+                        delay={0.08}
+                      />
+                    </span>
+                  )}
+                  {p.previousPriceBani != null && (
+                    <span className="pb-2">
+                      <DropChip from={p.previousPriceBani} to={p.priceBani} />
+                    </span>
+                  )}
+                </div>
+                {ref && (
+                  <PriceDelta
+                    from={ref.bani}
+                    to={p.priceBani}
+                    label={ref.long}
+                    className="mt-2"
+                  />
+                )}
+              </>
+            ) : pending ? (
+              <div
+                className="h-12 w-48 animate-pulse rounded bg-surface-2"
+                aria-label="Se citește prețul"
+              />
+            ) : (
+              <p className="text-2xl font-semibold text-ink">Fără stoc</p>
+            )}
+            {p.verdict && (
+              <div className="mt-5">
+                <VerdictCard
+                  verdict={p.verdict}
+                  currency={p.currency}
+                  reveal={revealVerdict}
+                />
+              </div>
+            )}
+          </section>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!guest && (
+              <RefreshButton
+                busy={pending}
+                onRefresh={() => refresh.mutate()}
+              />
+            )}
+            {isDemo ? (
+              <span className="inline-flex h-11 items-center px-2 text-sm text-ink-2">
+                Produs demonstrativ
+              </span>
+            ) : (
+              <a
+                href={p.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+              >
+                Deschide pe {STORE_NAME[p.store]}
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+            )}
+            {!guest && (
+              <DeleteButton
+                title={p.title}
+                onConfirm={() => {
+                  del.mutate(p.id);
+                  toast("Nu mai urmărim produsul.");
+                  navigate("/");
+                }}
+              />
+            )}
+          </div>
+        </div>
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <section
+            aria-labelledby="chart-heading"
+            className="rounded-[20px] border border-line bg-surface p-5 sm:p-6"
+          >
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2
+                id="chart-heading"
+                className="text-lg font-medium tracking-[-0.02em] text-ink"
+              >
+                Istoricul prețului
+              </h2>
+              <div className="flex items-center gap-1">
+                <RangeToggle value={range} onChange={setRange} />
+                <IconButton
+                  label={table ? "Arată graficul" : "Arată ca tabel"}
+                  onClick={() => setTable((t) => !t)}
+                  aria-pressed={table}
+                >
+                  {table ? (
+                    <ChartLine size={18} aria-hidden="true" />
+                  ) : (
+                    <Table2 size={18} aria-hidden="true" />
+                  )}
+                </IconButton>
+              </div>
+            </div>
+            {p.history.length < 2 ? (
+              <p className="py-12 text-center text-sm text-ink-2">
+                Avem un singur preț până acum. Graficul apare după a doua
+                verificare.
+              </p>
+            ) : (
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={table ? "table" : "chart"}
+                  variants={crossfade}
+                  initial="hidden"
+                  animate="shown"
+                  exit="exit"
+                >
+                  {table ? (
+                    <ChartTable
+                      history={p.history}
+                      currency={p.currency}
+                      range={range}
+                    />
+                  ) : (
+                    <PriceChart
+                      history={p.history}
+                      currency={p.currency}
+                      range={range}
+                      verdict={p.verdict}
+                      drawIn={firstChart}
+                      dotColor={dotColor}
+                    />
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            )}
+            <p className="mt-3 text-[13px] text-ink-2">
+              Prețuri în {p.currency === "EUR" ? "euro" : "lei"}, câte unul pe
+              zi. Zona gri:{" "}
+              {p.verdict
+                ? "cele 30 de zile dinaintea reducerii"
+                : "ultimele 30 de zile"}
+              . Trage graficul ca să vezi zilele mai vechi.
+            </p>
+          </section>
+        </div>
+
+        <aside className="flex flex-col gap-6">
+          {guest ? (
+            <section
+              aria-labelledby="alert-heading"
+              className="rounded-[20px] border border-link/25 bg-[linear-gradient(160deg,rgb(47_91_245/0.14),transparent_60%)] bg-surface p-5"
+            >
+              <h2
+                id="alert-heading"
+                className="text-lg font-medium tracking-[-0.02em] text-ink"
+              >
+                Alertă de preț
+              </h2>
+              <p className="mt-2 text-[15px] text-ink-2">
+                Cu un cont gratuit afli pe Telegram sau pe email când scade
+                prețul, și urmărești orice produs din eMAG, Altex sau Amazon.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link
+                  to={`/cont-nou?next=${encodeURIComponent(`/p/${p.id}`)}`}
+                  className="inline-flex h-11 items-center rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
+                >
+                  Creează cont
+                </Link>
+                <Link
+                  to={`/conectare?next=${encodeURIComponent(`/p/${p.id}`)}`}
+                  className="inline-flex h-11 items-center rounded-lg px-3 text-[15px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+                >
+                  Am deja cont
+                </Link>
+              </div>
+            </section>
+          ) : (
+            <section
+              aria-labelledby="alert-heading"
+              className="rounded-[20px] border border-line bg-surface p-5"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h2
+                  id="alert-heading"
+                  className="text-lg font-medium tracking-[-0.02em] text-ink"
+                >
+                  Alertă de preț
+                </h2>
+                <BellButton
+                  active={p.watching}
+                  ringKey={ring}
+                  label="Alertă de preț"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                />
+              </div>
+              <AlertForm
+                product={p}
+                existing={existing}
+                onSubmit={saveAlert}
+                busy={upsert.isPending}
+              />
+            </section>
+          )}
+
+          <section className="rounded-[20px] bg-surface-2 p-5 text-base text-ink/80">
+            <h2 className="mb-3 text-lg font-medium tracking-[-0.02em] text-ink">
+              Cum verificăm reducerea
+            </h2>
+            <ul className="flex flex-col gap-2">
+              <li>
+                Comparăm prețul cu cel mai mic din cele 30 de zile dinaintea
+                reducerii, cum cere legea.
+              </li>
+              <li>
+                Îl comparăm și cu prețul normal de acum 1–3 luni, ca să prindem
+                prețurile umflate înainte.
+              </li>
+              <li>
+                Verificăm dacă prețul tăiat a fost vreodată prețul real de
+                vânzare.
+              </li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/** Ștergerea cere confirmare. Dialogul vine din direcția butonului apăsat (origin awareness). */
+function DeleteButton({
+  title,
+  onConfirm,
+}: {
+  title: string;
+  onConfirm: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const origin = useRef({ x: 0, y: 0 });
+  return (
+    <AlertDialog.Root open={open} onOpenChange={setOpen}>
+      <AlertDialog.Trigger asChild>
+        <IconButton
+          label="Nu mai urmări produsul"
+          onPointerDown={(e) => {
+            origin.current = {
+              x: (e.clientX - window.innerWidth / 2) * 0.2,
+              y: (e.clientY - window.innerHeight / 2) * 0.2,
+            };
+          }}
+        >
+          <Trash size={18} aria-hidden="true" />
+        </IconButton>
+      </AlertDialog.Trigger>
+      <AnimatePresence>
+        {open && (
+          <AlertDialog.Portal forceMount>
+            <AlertDialog.Overlay forceMount asChild>
+              <motion.div
+                className="fixed inset-0 z-40 bg-black/40"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: dur.base }}
+              />
+            </AlertDialog.Overlay>
+            <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center p-4">
+              <AlertDialog.Content forceMount asChild>
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.92, ...origin.current }}
+                  animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
+                  exit={{
+                    opacity: 0,
+                    scale: 0.96,
+                    transition: { duration: dur.fast, ease: ease.in },
+                  }}
+                  transition={{ duration: dur.enter, ease: ease.out }}
+                  className="pointer-events-auto w-full max-w-sm rounded-[20px] border border-line bg-surface p-5 shadow-pop"
+                >
+                  <AlertDialog.Title className="text-base font-semibold text-ink">
+                    Nu mai urmărești produsul?
+                  </AlertDialog.Title>
+                  <AlertDialog.Description className="mt-1.5 text-sm text-ink-2">
+                    Ștergem „{title}” din listă, împreună cu istoricul și alerta
+                    lui. Nu se poate anula.
+                  </AlertDialog.Description>
+                  <div className="mt-5 flex justify-end gap-2">
+                    <AlertDialog.Cancel asChild>
+                      <Button variant="secondary">Păstrează</Button>
+                    </AlertDialog.Cancel>
+                    <AlertDialog.Action asChild>
+                      <Button onClick={onConfirm}>Șterge produsul</Button>
+                    </AlertDialog.Action>
+                  </div>
+                </motion.div>
+              </AlertDialog.Content>
+            </div>
+          </AlertDialog.Portal>
+        )}
+      </AnimatePresence>
+    </AlertDialog.Root>
+  );
+}

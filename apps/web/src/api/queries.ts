@@ -1,0 +1,187 @@
+import {
+  parseProductUrl,
+  titleFromUrl,
+  type AddProductInput,
+  type ProductDetail,
+  type ProductSummary,
+  type UpsertWatchInput,
+  type Watch,
+} from "@tagwatch/shared";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { api } from "./client";
+
+export const keys = {
+  products: ["products"] as const,
+  product: (id: string) => ["products", id] as const,
+  watches: ["watches"] as const,
+  telegram: ["telegram"] as const,
+};
+
+const isPending = (p: Pick<ProductSummary, "scrape">) => p.scrape === "queued" || p.scrape === "fetching";
+
+/** Cât timp un produs e verificat în fundal, interogăm des ca să arătăm progresul. */
+export function useProducts() {
+  return useQuery({
+    queryKey: keys.products,
+    queryFn: api.listProducts,
+    refetchInterval: (q) => (q.state.data?.some(isPending) ? 600 : false),
+  });
+}
+
+export function useProduct(id: string) {
+  return useQuery({
+    queryKey: keys.product(id),
+    queryFn: () => api.getProduct(id),
+    refetchInterval: (q) => (q.state.data && isPending(q.state.data) ? 600 : false),
+  });
+}
+
+/** Doherty: detaliile se încarcă în avans la hover, ca deschiderea să fie instantă. */
+export function prefetchProduct(qc: QueryClient, id: string) {
+  return qc.prefetchQuery({ queryKey: keys.product(id), queryFn: () => api.getProduct(id), staleTime: 15_000 });
+}
+
+/** Cheia stabilă a unui produs: nu se schimbă când ID-ul temporar e înlocuit de cel de pe server. */
+export const productKey = (p: Pick<ProductSummary, "store" | "externalId">) => `${p.store}:${p.externalId}`;
+
+/** Căutare după nume. Rezultatele vechi rămân pe ecran cât se încarcă cele noi, ca lista să nu clipească. */
+export function useSearch(term: string) {
+  const q = term.trim();
+  return useQuery({
+    queryKey: ["search", q],
+    queryFn: ({ signal }) => api.search(q, signal),
+    enabled: q.length >= 2,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+}
+
+export function useAddProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: AddProductInput) => api.addProduct(input),
+    // Doherty: cardul apare imediat, înainte de răspunsul serverului.
+    onMutate: async ({ url, title, imageUrl }: AddProductInput) => {
+      const parsed = parseProductUrl(url);
+      const prev = qc.getQueryData<ProductSummary[]>(keys.products);
+      if (!parsed || !prev || prev.some((p) => productKey(p) === productKey(parsed))) return { prev, tempId: null };
+      await qc.cancelQueries({ queryKey: keys.products });
+      const tempId = `tmp-${Date.now()}`;
+      const optimistic: ProductSummary = {
+        id: tempId,
+        store: parsed.store,
+        externalId: parsed.externalId,
+        url: parsed.canonicalUrl,
+        title: title ?? titleFromUrl(url) ?? "Produs nou",
+        currency: parsed.store === "amazon" ? "EUR" : "RON",
+        priceBani: null,
+        listPriceBani: null,
+        previousPriceBani: null,
+        inStock: true,
+        min30Bani: null,
+        spark: [],
+        verdict: null,
+        watching: false,
+        scrape: "queued",
+        lastCheckedAt: null,
+        addedAt: new Date().toISOString(),
+        imageUrl: imageUrl ?? null,
+      };
+      qc.setQueryData<ProductSummary[]>(keys.products, [optimistic, ...prev]);
+      return { prev, tempId };
+    },
+    onError: (_err, _url, ctx) => {
+      if (ctx?.prev) qc.setQueryData(keys.products, ctx.prev);
+    },
+    onSuccess: (product, _url, ctx) => {
+      qc.setQueryData<ProductSummary[]>(keys.products, (list = []) =>
+        ctx?.tempId ? list.map((p) => (p.id === ctx.tempId ? product : p)) : [product, ...list],
+      );
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.products }),
+  });
+}
+
+function patchProduct(qc: QueryClient, id: string, patch: Partial<ProductSummary>) {
+  qc.setQueryData<ProductSummary[]>(keys.products, (list) => list?.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  qc.setQueryData<ProductDetail>(keys.product(id), (p) => (p ? { ...p, ...patch } : p));
+}
+
+export function useRefreshProduct(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.refreshProduct(id),
+    onMutate: () => patchProduct(qc, id, { scrape: "queued" }),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.products }),
+  });
+}
+
+export function useDeleteProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteProduct(id),
+    onMutate: (id: string) => {
+      qc.setQueryData<ProductSummary[]>(keys.products, (list) => list?.filter((p) => p.id !== id));
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: keys.products });
+      qc.invalidateQueries({ queryKey: keys.watches });
+    },
+  });
+}
+
+export function useWatches(enabled = true) {
+  return useQuery({ queryKey: keys.watches, queryFn: api.listWatches, enabled });
+}
+
+export function useUpsertWatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpsertWatchInput) => api.upsertWatch(input),
+    onMutate: (input: UpsertWatchInput) => patchProduct(qc, input.productId, { watching: true }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: keys.watches });
+      qc.invalidateQueries({ queryKey: keys.products });
+    },
+  });
+}
+
+export function useSetWatchActive() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) => api.setWatchActive(id, active),
+    onMutate: ({ id, active }) => {
+      qc.setQueryData<Watch[]>(keys.watches, (list) => list?.map((w) => (w.id === id ? { ...w, active } : w)));
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: keys.watches });
+      qc.invalidateQueries({ queryKey: keys.products });
+    },
+  });
+}
+
+export function useDeleteWatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteWatch(id),
+    onMutate: (id: string) => {
+      qc.setQueryData<Watch[]>(keys.watches, (list) => list?.filter((w) => w.id !== id));
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: keys.watches });
+      qc.invalidateQueries({ queryKey: keys.products });
+    },
+  });
+}
+
+export function useTelegram() {
+  return useQuery({ queryKey: keys.telegram, queryFn: api.telegram });
+}
+
+export function useTelegramAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.telegramAction,
+    onSuccess: (data) => qc.setQueryData(keys.telegram, data),
+  });
+}

@@ -1,0 +1,221 @@
+import { z } from "zod";
+
+/** Magazinele suportate. */
+export const StoreCode = z.enum(["emag", "altex", "amazon"]);
+export type StoreCode = z.infer<typeof StoreCode>;
+
+export const Currency = z.enum(["RON", "EUR"]);
+export type Currency = z.infer<typeof Currency>;
+
+/** Verdictul detectorului pentru o reducere anunțată de magazin. */
+export const VerdictCode = z.enum([
+  "REALA",
+  "UMFLATA",
+  "EXAGERATA",
+  "FALSA",
+  "DATE_INSUFICIENTE",
+]);
+export type VerdictCode = z.infer<typeof VerdictCode>;
+
+/** Starea verificării unui produs (scraping-ul rulează în fundal). */
+export const ScrapeState = z.enum(["queued", "fetching", "done", "failed"]);
+export type ScrapeState = z.infer<typeof ScrapeState>;
+
+const Bani = z.number().int().nonnegative();
+const IsoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** Un punct pe zi din istoric. `priceBani` e null când produsul n-a fost în stoc sau lipsesc date. */
+export const PricePoint = z.object({
+  day: IsoDay,
+  priceBani: Bani.nullable(),
+  /** Prețul tăiat afișat de magazin în ziua respectivă. */
+  listPriceBani: Bani.nullable(),
+});
+export type PricePoint = z.infer<typeof PricePoint>;
+
+export const Verdict = z.object({
+  code: VerdictCode,
+  /** Prima zi a reducerii curente. Ferestrele de comparație se calculează înainte de ea. */
+  since: IsoDay,
+  /** Reducerea anunțată, ca fracție (0.2 = 20%). */
+  advertisedPct: z.number(),
+  /** Reducerea față de prețul „normal” de acum 1–3 luni. Null când nu avem destule date. */
+  realPct: z.number().nullable(),
+  min30Bani: Bani.nullable(),
+  normalBani: Bani.nullable(),
+  /** În câte din ultimele 90 de zile s-a vândut efectiv la prețul tăiat. */
+  listPriceSeenDays: z.number().int().nonnegative(),
+  /** Câte zile de istoric avem. */
+  trackedDays: z.number().int().nonnegative(),
+});
+export type Verdict = z.infer<typeof Verdict>;
+
+export const ProductSummary = z.object({
+  id: z.string(),
+  store: StoreCode,
+  externalId: z.string(),
+  url: z.string(),
+  title: z.string(),
+  currency: Currency,
+  priceBani: Bani.nullable(),
+  listPriceBani: Bani.nullable(),
+  /** Prețul de la verificarea anterioară, ca să arătăm o scădere proaspătă. */
+  previousPriceBani: Bani.nullable(),
+  inStock: z.boolean(),
+  min30Bani: Bani.nullable(),
+  /** Ultimele 30 de zile, câte un preț pe zi (null = fără stoc). */
+  spark: z.array(Bani.nullable()),
+  /** Prezent doar când magazinul anunță o reducere acum. */
+  verdict: Verdict.nullable(),
+  watching: z.boolean(),
+  scrape: ScrapeState,
+  lastCheckedAt: z.string().nullable(),
+  addedAt: z.string(),
+  /** Fotografia produsului (URL). Null până avem una. */
+  imageUrl: z.string().nullable(),
+});
+export type ProductSummary = z.infer<typeof ProductSummary>;
+
+export const ProductDetail = ProductSummary.extend({
+  history: z.array(PricePoint),
+});
+export type ProductDetail = z.infer<typeof ProductDetail>;
+
+export const WatchRule = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("any_drop") }),
+  z.object({ kind: z.literal("below"), targetBani: z.number().int().positive() }),
+  z.object({ kind: z.literal("restock") }),
+]);
+export type WatchRule = z.infer<typeof WatchRule>;
+
+export const Watch = z.object({
+  id: z.string(),
+  productId: z.string(),
+  rule: WatchRule,
+  /** Scăderea minimă care declanșează alerta (fracție), opțională. */
+  minDropPct: z.number().min(0).max(0.9).nullable(),
+  active: z.boolean(),
+  createdAt: z.string(),
+});
+export type Watch = z.infer<typeof Watch>;
+
+export const AddProductInput = z.object({
+  url: z.string().min(1),
+  /** Din rezultatul căutării, ca produsul să aibă nume și poză înainte de prima citire. */
+  title: z.string().optional(),
+  imageUrl: z.string().nullable().optional(),
+});
+
+/** Un produs găsit după nume, într-un magazin. */
+export const SearchResult = z.object({
+  store: StoreCode,
+  externalId: z.string(),
+  url: z.string(),
+  title: z.string(),
+  priceBani: z.number().int().nullable(),
+  currency: Currency,
+  imageUrl: z.string().nullable(),
+});
+export type SearchResult = z.infer<typeof SearchResult>;
+export type AddProductInput = z.infer<typeof AddProductInput>;
+
+export const UpsertWatchInput = z.object({
+  productId: z.string(),
+  rule: WatchRule,
+  minDropPct: z.number().min(0).max(0.9).nullable(),
+});
+export type UpsertWatchInput = z.infer<typeof UpsertWatchInput>;
+
+export const TelegramChannel = z.object({
+  linked: z.boolean(),
+  /** Codul de legare pe care utilizatorul îl trimite botului. */
+  code: z.string().nullable(),
+});
+export type TelegramChannel = z.infer<typeof TelegramChannel>;
+
+/* ---------------------------------------------------------------- conturi și profil */
+
+/** Utilizatorul conectat. Parola nu iese niciodată din server. */
+export const User = z.object({
+  id: z.string(),
+  email: z.email(),
+  name: z.string(),
+  createdAt: z.string(),
+  /** Contul demo intră fără parolă și își poate seta una din profil. */
+  hasPassword: z.boolean(),
+});
+export type User = z.infer<typeof User>;
+
+export const PASSWORD_MIN = 8;
+
+/** Regulile parolei, în ordinea în care le arată formularul. */
+export const PASSWORD_RULES = [
+  { id: "length", label: `Cel puțin ${PASSWORD_MIN} caractere`, test: (v: string) => v.length >= PASSWORD_MIN },
+  { id: "upper", label: "O literă mare", test: (v: string) => /\p{Lu}/u.test(v) },
+  { id: "digit", label: "O cifră", test: (v: string) => /\d/.test(v) },
+  { id: "symbol", label: "Un simbol, ca ! sau #", test: (v: string) => /[^\p{L}\d\s]/u.test(v) },
+] as const;
+
+export const Password = z
+  .string()
+  .max(200)
+  .refine((v) => PASSWORD_RULES.every((r) => r.test(v)), {
+    message: `Parola are nevoie de cel puțin ${PASSWORD_MIN} caractere, o literă mare, o cifră și un simbol.`,
+  });
+
+export const RegisterInput = z.object({
+  name: z.string().trim().min(2, "Scrie-ți numele (cel puțin 2 litere).").max(60),
+  email: z.email("Emailul nu pare corect."),
+  password: Password,
+});
+export type RegisterInput = z.infer<typeof RegisterInput>;
+
+export const LoginInput = z.object({
+  email: z.email("Emailul nu pare corect."),
+  password: z.string().min(1, "Scrie parola."),
+});
+export type LoginInput = z.infer<typeof LoginInput>;
+
+export const UpdateAccountInput = z.object({
+  name: RegisterInput.shape.name.optional(),
+  email: RegisterInput.shape.email.optional(),
+});
+export type UpdateAccountInput = z.infer<typeof UpdateAccountInput>;
+
+export const ChangePasswordInput = z.object({
+  current: z.string().min(1, "Scrie parola de acum."),
+  next: RegisterInput.shape.password,
+});
+export type ChangePasswordInput = z.infer<typeof ChangePasswordInput>;
+
+const Clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Ora are forma 22:00.");
+
+export const UserSettings = z.object({
+  notifications: z.object({
+    telegram: z.boolean(),
+    email: z.boolean(),
+    /** Un email lunea dimineața cu ce s-a schimbat în săptămâna trecută. */
+    weeklyDigest: z.boolean(),
+    /** În intervalul ăsta alertele așteaptă până dimineața. */
+    quietHours: z.object({ enabled: z.boolean(), from: Clock, to: Clock }),
+  }),
+  preferences: z.object({
+    /** Magazinele în care caută bara de căutare. */
+    stores: z.array(StoreCode).min(1, "Alege cel puțin un magazin."),
+    /** Scăderea minimă propusă implicit la o alertă nouă (fracție), sau null pentru orice scădere. */
+    defaultMinDropPct: z.number().min(0).max(0.5).nullable(),
+  }),
+});
+export type UserSettings = z.infer<typeof UserSettings>;
+
+export const UserStats = z.object({
+  tracked: z.number().int(),
+  activeAlerts: z.number().int(),
+  /** Reduceri evaluate de detector la produsele urmărite. */
+  discountsChecked: z.number().int(),
+  /** Dintre ele, câte erau false, umflate sau exagerate. */
+  misleadingCaught: z.number().int(),
+  /** Cât e sub prețul normal la reducerile reale de acum, pe monede. */
+  realSavings: z.array(z.object({ currency: Currency, bani: z.number().int() })),
+});
+export type UserStats = z.infer<typeof UserStats>;

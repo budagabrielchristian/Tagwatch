@@ -1,0 +1,244 @@
+@import "tailwindcss";
+@import "@fontsource-variable/funnel-display";
+@import "@fontsource-variable/funnel-sans";
+@import "@fontsource/dm-mono/400.css";
+@import "@fontsource/dm-mono/500.css";
+
+/*
+ * Paleta Tagwatch: o singură temă, întunecată, cu albastru de pix pentru acțiuni și lumină.
+ * Restul culorii are sens: verdictul și direcția prețului.
+ */
+:root {
+  color-scheme: dark;
+  --c-bg: #0b0d12;
+  --c-surface: #14171f;
+  --c-surface-2: #1d212b;
+  --c-line: #252a36;
+  --c-line-strong: #363d4d;
+  --c-ink: #ffffff;
+  --c-ink-2: #9aa1b2;
+  --c-on-ink: #0b0d12;
+  /* Umplutura butoanelor (alb pe ea: 5:1) și varianta deschisă pentru text și linkuri pe fundalul închis. */
+  --c-accent: #2f5bf5;
+  --c-on-accent: #ffffff;
+  --c-link: #8fb0ff;
+
+  --f-base: #0d111c;
+  --f-1: #2f5bf5;
+  --f-2: #2aa8ff;
+  --f-3: #3049c9;
+  --f-4: #0f9fb3;
+  --f-k: 0.85;
+
+  --c-down: #53c556;
+  --c-up: #f87171;
+  /* Stările verdictului: verde, galben, portocaliu, roșu. Mereu cu iconiță și text, nu doar culoare. */
+  --c-good: #53c556;
+  --c-warn: #e9b949;
+  --c-serious: #f08c4a;
+  --c-critical: #f26b6b;
+
+  --sh-card: inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --sh-lift: 0 12px 28px -10px rgb(0 0 0 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --sh-press: inset 0 1px 3px rgb(0 0 0 / 0.7);
+  --sh-pop: 0 22px 50px -14px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+@theme inline {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink-2);
+  --color-on-ink: var(--c-on-ink);
+  --color-accent: var(--c-accent);
+  --color-link: var(--c-link);
+  --color-on-accent: var(--c-on-accent);
+  --color-down: var(--c-down);
+  --color-up: var(--c-up);
+  --color-good: var(--c-good);
+  --color-warn: var(--c-warn);
+  --color-serious: var(--c-serious);
+  --color-critical: var(--c-critical);
+
+  --shadow-card: var(--sh-card);
+  --shadow-lift: var(--sh-lift);
+  --shadow-press: var(--sh-press);
+  --shadow-pop: var(--sh-pop);
+
+  --font-sans: "Funnel Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Funnel Display Variable", "Funnel Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+
+  /* Slow in, slow out: aceleași curbe ca în src/motion/tokens.ts. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+}
+
+@layer base {
+  html {
+    background-color: var(--c-bg);
+    color: var(--c-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  ::selection {
+    background-color: var(--c-ink);
+    color: var(--c-on-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--c-link);
+    outline-offset: 2px;
+  }
+}
+
+/* Mișcare redusă: totul stă pe loc, nimic nu rămâne ascuns. Motion respectă separat setarea prin MotionConfig. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Câmpul pictat din capul paginii: patru elipse mari, estompate, în tonurile albastrului, plus un granul fin.
+ * E singurul efect al paginii; stă în spatele textului și nu se mișcă.
+ */
+.hero-field {
+  position: relative;
+  isolation: isolate;
+}
+/* Stratul pictat stă separat, tăiat la colțuri, ca lista de rezultate să poată ieși peste marginea câmpului. */
+.hero-field > .field-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  background-color: var(--f-base);
+  isolation: isolate;
+}
+/* Patru pete de lumină mari și estompate, fiecare pe drumul ei: un câmp lichid care se mișcă lent. */
+.field-layer > .blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(56px);
+  will-change: transform;
+  animation: var(--blob-anim) ease-in-out infinite alternate;
+}
+.field-layer > .b1 {
+  width: 58%; height: 90%; left: -12%; top: -30%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--f-2) 42%, transparent), transparent);
+  --blob-anim: blob-a 14s;
+}
+.field-layer > .b2 {
+  width: 62%; height: 100%; right: -16%; top: -40%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--f-1) 55%, transparent), transparent);
+  --blob-anim: blob-b 17s;
+}
+.field-layer > .b3 {
+  width: 70%; height: 90%; left: 30%; bottom: -55%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--f-3) 55%, transparent), transparent);
+  --blob-anim: blob-c 19s;
+}
+.field-layer > .b4 {
+  width: 36%; height: 60%; left: 6%; bottom: -30%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--f-4) 32%, transparent), transparent);
+  --blob-anim: blob-d 12s;
+}
+@keyframes blob-a { to { transform: translate(28%, 22%) scale(1.15); } }
+@keyframes blob-b { to { transform: translate(-30%, 26%) scale(0.9); } }
+@keyframes blob-c { to { transform: translate(-26%, -18%) scale(1.2); } }
+@keyframes blob-d { to { transform: translate(60%, -24%) scale(1.25); } }
+.hero-field > .field-layer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.22;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Puncte fine în marginile listei, care se sting spre mijloc: textul nu stă niciodată pe ele. */
+.dots-ground {
+  position: relative;
+  isolation: isolate;
+}
+.dots-ground::before {
+  content: "";
+  position: absolute;
+  inset-block: -48px;
+  inset-inline: calc(50% - 50vw);
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(30% 40% at 4% 30%, color-mix(in oklab, var(--f-2) 18%, transparent), transparent),
+    radial-gradient(28% 36% at 97% 72%, color-mix(in oklab, var(--f-1) 12%, transparent), transparent),
+    radial-gradient(circle at 11px 11px, color-mix(in oklab, var(--c-ink) 22%, transparent) 1.1px, transparent 1.8px) 0 0 / 22px 22px;
+  -webkit-mask-image:
+    linear-gradient(to bottom, transparent, #000 120px, #000 calc(100% - 120px), transparent),
+    linear-gradient(to right, #000, transparent max(8vw, calc(50vw - 600px)), transparent calc(100% - max(8vw, calc(50vw - 600px))), #000);
+  mask-image:
+    linear-gradient(to bottom, transparent, #000 120px, #000 calc(100% - 120px), transparent),
+    linear-gradient(to right, #000, transparent max(8vw, calc(50vw - 600px)), transparent calc(100% - max(8vw, calc(50vw - 600px))), #000);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+/* Rama unei poze care încă lipsește: o lumină slabă, nu un gri plat. */
+.photo-empty {
+  background:
+    radial-gradient(70% 80% at 30% 20%, color-mix(in oklab, var(--f-3) 70%, transparent), transparent),
+    radial-gradient(60% 70% at 90% 100%, color-mix(in oklab, var(--f-2) 22%, transparent), transparent),
+    var(--c-surface-2);
+}
+
+/* Antetul: cerneală albastră adâncă, cu două lumini din colțuri și o margine de jos luminată. */
+.app-header {
+  background:
+    radial-gradient(40% 240% at 6% 0%, rgb(47 91 245 / 0.3), transparent 72%),
+    radial-gradient(30% 220% at 96% 0%, rgb(30 143 214 / 0.16), transparent 72%),
+    rgb(11 13 18 / 0.86);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: inset 0 -1px 0 rgb(143 176 255 / 0.14);
+}
+
+/* Pe pagina de produs, lumina albastră a antetului curge în jos, spre centrul paginii. */
+.header-bleed {
+  background:
+    radial-gradient(55% 85% at 16% 0%, rgb(47 91 245 / 0.18), transparent 70%),
+    radial-gradient(42% 75% at 86% 0%, rgb(30 143 214 / 0.1), transparent 70%),
+    radial-gradient(60% 100% at 50% 0%, rgb(47 91 245 / 0.08), transparent 75%);
+}
+/* Cu lumina revărsată, antetul nu mai are linie dedesubt: albastrul trece continuu în pagină. */
+.app-header[data-bleed] {
+  box-shadow: none;
+}

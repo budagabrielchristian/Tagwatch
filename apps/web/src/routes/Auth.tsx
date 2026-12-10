@@ -1,0 +1,206 @@
+import { LoginInput, RegisterInput } from "@tagwatch/shared";
+import { motion } from "motion/react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { useRedirectOnce } from "@/components/RequireAuth";
+import { toast } from "sonner";
+import { useDemoLogin, useLogin, useMe, useRegister } from "@/api/auth";
+import { ApiError } from "@/api/client";
+import { Button } from "@/components/Button";
+import { FieldLayer } from "@/components/FieldLayer";
+import { PasswordField } from "@/components/PasswordField";
+import { TextField } from "@/components/TextField";
+import { heroRise } from "@/motion/presets";
+
+type Errors = Partial<Record<"name" | "email" | "password" | "form", string>>;
+
+/** Unde ne întoarcem după conectare. Doar căi din aplicație, ca linkul să nu poată trimite în altă parte. */
+export function safeNext(raw: string | null) {
+  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/";
+}
+
+function zodErrors(error: { issues: { path: PropertyKey[]; message: string }[] }): Errors {
+  const out: Errors = {};
+  for (const i of error.issues) {
+    const k = String(i.path[0]) as keyof Errors;
+    out[k] ??= i.message;
+  }
+  return out;
+}
+
+function apiErrors(e: unknown): Errors {
+  if (e instanceof ApiError && e.data?.field) return { [e.data.field]: e.message } as Errors;
+  return { form: e instanceof Error ? e.message : "Ceva n-a mers. Încearcă din nou." };
+}
+
+function AuthFrame({ title, lead, children, footer }: { title: string; lead: string; children: ReactNode; footer: ReactNode }) {
+  return (
+    <div className="mx-auto grid w-full max-w-5xl items-stretch gap-6 lg:grid-cols-[1fr_26rem]">
+      <section className="hero-field relative hidden overflow-hidden rounded-[28px] p-10 lg:flex lg:flex-col lg:justify-end">
+        <FieldLayer />
+        <p className="max-w-[22ch] font-display text-[2.5rem] leading-[1.05] tracking-[-0.04em] text-ink">
+          Reducerile adevărate se văd în istoricul prețului.
+        </p>
+        <ul className="mt-6 flex flex-col gap-2 text-[15px] text-ink/80">
+          <li>Căutare în eMAG, Altex și Amazon</li>
+          <li>Prețul notat în fiecare zi, cu verdict la fiecare reducere</li>
+          <li>Alerte pe Telegram sau pe email când scade</li>
+        </ul>
+      </section>
+      <motion.section
+        variants={heroRise}
+        custom={0}
+        initial="hidden"
+        animate="shown"
+        className="rounded-[28px] border border-line bg-surface p-6 sm:p-8"
+      >
+        <h1 className="text-[2rem] leading-tight tracking-[-0.035em] text-ink">{title}</h1>
+        <p className="mt-2 text-base text-ink-2">{lead}</p>
+        <div className="mt-7">{children}</div>
+        <div className="mt-6 border-t border-line pt-5 text-[15px] text-ink-2">{footer}</div>
+      </motion.section>
+    </div>
+  );
+}
+
+function DemoButton({ next }: { next: string }) {
+  const demo = useDemoLogin();
+  const navigate = useNavigate();
+  return (
+    <Button
+      variant="secondary"
+      className="w-full"
+      disabled={demo.isPending}
+      onClick={() =>
+        demo.mutate(undefined, {
+          onSuccess: (u) => {
+            toast(`Bine ai venit, ${u.name}`);
+            navigate(next, { replace: true });
+          },
+          onError: (e) => toast.error(e.message),
+        })
+      }
+    >
+      Intră în contul demo
+    </Button>
+  );
+}
+
+export function Login() {
+  const [params] = useSearchParams();
+  const next = safeNext(params.get("next"));
+  const { data: me } = useMe();
+  const login = useLogin();
+  const navigate = useNavigate();
+  const [errors, setErrors] = useState<Errors>({});
+
+  useRedirectOnce(Boolean(me), next);
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const parsed = LoginInput.safeParse({ email: form.get("email"), password: form.get("password") });
+    if (!parsed.success) return setErrors(zodErrors(parsed.error));
+    setErrors({});
+    login.mutate(parsed.data, {
+      onSuccess: (u) => {
+        toast(`Bine ai revenit, ${u.name}`);
+        navigate(next, { replace: true });
+      },
+      onError: (err) => setErrors(apiErrors(err)),
+    });
+  };
+
+  return (
+    <AuthFrame
+      title="Intră în cont"
+      lead="Căutarea și alertele sunt în contul tău."
+      footer={
+        <>
+          Nu ai cont?{" "}
+          <Link to={`/cont-nou${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-medium text-link underline-offset-4 hover:underline">
+            Creează unul gratuit
+          </Link>
+        </>
+      }
+    >
+      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <TextField label="Email" name="email" type="email" autoComplete="email" inputMode="email" error={errors.email} required />
+        <TextField label="Parola" name="password" type="password" autoComplete="current-password" error={errors.password} required />
+        {errors.form && (
+          <p role="alert" className="rounded-lg bg-critical/10 px-3 py-2.5 text-sm text-ink">
+            {errors.form}
+          </p>
+        )}
+        <Button type="submit" size="lg" className="mt-1 w-full" disabled={login.isPending}>
+          {login.isPending ? "Se verifică…" : "Intră în cont"}
+        </Button>
+      </form>
+      <div className="my-5 flex items-center gap-3 text-sm text-ink-2" aria-hidden="true">
+        <span className="h-px flex-1 bg-line" />
+        sau
+        <span className="h-px flex-1 bg-line" />
+      </div>
+      <DemoButton next={next} />
+    </AuthFrame>
+  );
+}
+
+export function Register() {
+  const [params] = useSearchParams();
+  const next = safeNext(params.get("next"));
+  const { data: me } = useMe();
+  const register = useRegister();
+  const navigate = useNavigate();
+  const [errors, setErrors] = useState<Errors>({});
+
+  useRedirectOnce(Boolean(me), next);
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const parsed = RegisterInput.safeParse({
+      name: form.get("name"),
+      email: form.get("email"),
+      password: form.get("password"),
+    });
+    if (!parsed.success) return setErrors(zodErrors(parsed.error));
+    setErrors({});
+    register.mutate(parsed.data, {
+      onSuccess: (u) => {
+        toast(`Contul e gata, ${u.name}`, { description: "Caută primul produs pe care vrei să-l urmărești." });
+        navigate(next, { replace: true });
+      },
+      onError: (err) => setErrors(apiErrors(err)),
+    });
+  };
+
+  return (
+    <AuthFrame
+      title="Creează-ți contul"
+      lead="Cu un cont cauți produse, le urmărești prețul și primești alerte."
+      footer={
+        <>
+          Ai deja cont?{" "}
+          <Link to={`/conectare${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-medium text-link underline-offset-4 hover:underline">
+            Intră în cont
+          </Link>
+        </>
+      }
+    >
+      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <TextField label="Nume" name="name" autoComplete="name" error={errors.name} required />
+        <TextField label="Email" name="email" type="email" autoComplete="email" inputMode="email" error={errors.email} required />
+        <PasswordField label="Parola" name="password" error={errors.password} />
+        {errors.form && (
+          <p role="alert" className="rounded-lg bg-critical/10 px-3 py-2.5 text-sm text-ink">
+            {errors.form}
+          </p>
+        )}
+        <Button type="submit" size="lg" className="mt-1 w-full" disabled={register.isPending}>
+          {register.isPending ? "Se creează…" : "Creează contul"}
+        </Button>
+      </form>
+    </AuthFrame>
+  );
+}
