@@ -1,5 +1,5 @@
 /** Magazinele pe care scraper-ul le știe deja. Lista e în docs/surse-scraping.md. */
-export type ScraperStore = "forit" | "itgalaxy";
+export type ScraperStore = "forit" | "itgalaxy" | "elefant" | "notino" | "carrefour" | "aboutyou" | "epantofi" | "jysk";
 
 /** Ce păstrăm dintr-o pagină de produs: doar preț, stoc, titlu și link. Fără poze sau descrieri. */
 export interface ScrapedProduct {
@@ -10,9 +10,10 @@ export interface ScrapedProduct {
   currency: string;
   /** Prețul de vânzare, în bani. */
   priceBani: number;
-  /** Prețul tăiat afișat de magazin, în bani; null când nu e afișat unul. */
+  /** Prețul tăiat afișat de magazin, în bani; null când nu e afișat unul sau nu-l putem citi. */
   listPriceBani: number | null;
-  inStock: boolean;
+  /** null când pagina nu spune (ex. JYSK încarcă stocul separat, prin JavaScript). */
+  inStock: boolean | null;
   sku: string | null;
 }
 

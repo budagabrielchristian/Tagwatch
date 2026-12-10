@@ -37,9 +37,23 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 
 Termenii permit, dar unele magazine blochează tehnic roboții. Nu trecem de blocări; pentru ele cerem acces (allowlist) sau folosim un feed.
 
-- Răspund normal: Forit (scraper gata), Elefant, Notino, Carrefour, About You, epantofi, JYSK.
+- Merg live cu scraper-ul: Forit, Elefant, Carrefour, epantofi, JYSK.
+- Instabile: Notino (a răspuns normal, apoi cu verificare anti-bot; scraper-ul se oprește singur),
+  About You (uneori trimite o pagină fără datele produsului; scraper-ul dă eroare, nu un preț greșit).
 - Blochează: Altex și Media Galaxy (nu răspund), PC Garage, Vexio, Cărturești, Sportisimo, Dr. Max (Cloudflare),
   Answear (403), itGalaxy (403 la robots.txt pentru `TagwatchBot`).
+
+### Ce citim de la fiecare
+
+| Magazin | Preț | Preț tăiat | Stoc |
+|---|---|---|---|
+| Forit | JSON-LD | da | da |
+| Carrefour | JSON-LD | da | da |
+| About You | cea mai ieftină mărime în stoc | da („Preț original”) | da, dacă măcar o mărime e în stoc |
+| Notino | prețul afișat al variantei din link (nu cel cu cod promoțional) | doar când e tăiat pe pagină | da |
+| epantofi | JSON-LD | nu (stă doar în datele minificate ale aplicației) | da |
+| Elefant | prețul afișat (pagina nu are JSON-LD) | nu încă (n-am văzut o pagină redusă) | după butonul „Adaugă în coș” |
+| JYSK | varianta din link | nu | nu (se încarcă prin JavaScript) |
 
 ## 2. Doar cu acordul lor sau prin feed de afiliere
 

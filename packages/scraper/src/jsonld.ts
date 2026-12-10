@@ -1,14 +1,21 @@
 import { parseDecimalPrice } from "./money.ts";
 
-/** Ce citim din blocul schema.org `Product` al unei pagini de produs. */
-export interface JsonLdProduct {
+/** O ofertă găsită în datele schema.org ale paginii (un produs sau o variantă a lui). */
+export interface JsonLdOffer {
   name: string | null;
+  /** Numele grupului (`ProductGroup`) din care face parte varianta, dacă e cazul. */
+  groupName: string | null;
   sku: string | null;
+  /** Linkul ofertei, când magazinul îl dă (la variante, linkul variantei). */
+  url: string | null;
   priceBani: number | null;
   currency: string | null;
   /** null când pagina nu spune nimic despre stoc. */
   inStock: boolean | null;
 }
+
+/** Ce citim din blocul schema.org `Product` al unei pagini de produs. */
+export type JsonLdProduct = Omit<JsonLdOffer, "groupName" | "url">;
 
 type Json = Record<string, unknown>;
 
@@ -18,6 +25,9 @@ function hasType(node: Json, type: string): boolean {
   const t = node["@type"];
   return t === type || (Array.isArray(t) && t.includes(type));
 }
+
+const str = (v: unknown): string | null =>
+  typeof v === "string" ? v.trim() || null : typeof v === "number" ? String(v) : null;
 
 /** Toate nodurile dintr-un bloc JSON-LD, inclusiv cele din `@graph` și din liste. */
 function nodes(value: unknown): Json[] {
@@ -49,24 +59,45 @@ function stockFrom(availability: unknown): boolean | null {
   return null;
 }
 
-/** Primul `Product` cu ofertă din pagină. */
-export function productFromJsonLd(html: string): JsonLdProduct | null {
-  const products = jsonLdBlocks(html)
-    .flatMap(nodes)
-    .filter((n) => hasType(n, "Product"));
+function isOffer(o: Json): boolean {
+  return hasType(o, "Offer") || hasType(o, "AggregateOffer") || (!o["@type"] && ("price" in o || "lowPrice" in o));
+}
 
-  for (const p of products) {
-    const offers = nodes(p["offers"]).filter((o) => hasType(o, "Offer") || hasType(o, "AggregateOffer"));
-    const offer = offers[0];
-    if (!offer) continue;
-    const price = parseDecimalPrice(offer["price"] ?? offer["lowPrice"]);
-    return {
-      name: typeof p["name"] === "string" ? p["name"].trim() : null,
-      sku: typeof p["sku"] === "string" || typeof p["sku"] === "number" ? String(p["sku"]) : typeof offer["sku"] === "string" ? offer["sku"] : null,
-      priceBani: price,
-      currency: typeof offer["priceCurrency"] === "string" ? offer["priceCurrency"].toUpperCase() : null,
-      inStock: stockFrom(offer["availability"]),
-    };
-  }
-  return null;
+/**
+ * Toate ofertele produselor din pagină, în ordinea din pagină.
+ * Merge și pentru `ProductGroup` cu `hasVariant` (mărimi, culori), unde fiecare variantă are oferta ei.
+ */
+export function jsonLdOffers(html: string): JsonLdOffer[] {
+  const out: JsonLdOffer[] = [];
+
+  const visit = (node: Json, groupName: string | null) => {
+    const name = str(node["name"]);
+    const isProduct = hasType(node, "Product") || hasType(node, "ProductGroup") || ("offers" in node && !hasType(node, "Offer"));
+    // Variantele se citesc și când grupul nu-și declară tipul.
+    if (!isProduct) {
+      if ("hasVariant" in node) for (const v of nodes(node["hasVariant"])) visit(v, name ?? groupName);
+      return;
+    }
+    for (const offer of nodes(node["offers"]).filter(isOffer)) {
+      out.push({
+        name,
+        groupName,
+        sku: str(node["sku"]) ?? str(offer["sku"]),
+        url: str(offer["url"]),
+        priceBani: parseDecimalPrice(offer["price"] ?? offer["lowPrice"]),
+        currency: str(offer["priceCurrency"])?.toUpperCase() ?? null,
+        inStock: stockFrom(offer["availability"]),
+      });
+    }
+    for (const v of nodes(node["hasVariant"])) visit(v, name ?? groupName);
+  };
+
+  for (const block of jsonLdBlocks(html)) for (const n of nodes(block)) visit(n, null);
+  return out;
+}
+
+/** Primul produs cu ofertă din pagină. */
+export function productFromJsonLd(html: string): JsonLdProduct | null {
+  const o = jsonLdOffers(html)[0];
+  return o ? { name: o.name ?? o.groupName, sku: o.sku, priceBani: o.priceBani, currency: o.currency, inStock: o.inStock } : null;
 }

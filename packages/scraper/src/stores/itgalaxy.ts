@@ -27,6 +27,6 @@ export const itgalaxy: StoreAdapter = {
     // `<form id="add_main_product_<cod>"> … <p class="old_price"><del>1.195,99 lei</del>`.
     const form = html.match(new RegExp(`id="add_main_product_${id}"[\\s\\S]{0,2000}?class="price-value"`))?.[0] ?? "";
     const del = form.match(/class="old_price[^"]*"[^>]*>\s*<del>([^<]+)<\/del>/)?.[1];
-    return baseProduct("itgalaxy", id, html, url, del ? parseRoPrice(del) : null);
+    return baseProduct("itgalaxy", id, html, url, { listPriceBani: del ? parseRoPrice(del) : null });
   },
 };

@@ -23,6 +23,6 @@ export const forit: StoreAdapter = {
     // Prețul tăiat al produsului principal: `<div class="pd-price-block"> … <span class="was">1.260,80 lei</span>`.
     const block = html.match(/class="pd-price-block"[\s\S]{0,1500}?class="pd-price-now"/)?.[0] ?? "";
     const was = block.match(/class="was"[^>]*>([^<]+)</)?.[1];
-    return baseProduct("forit", id, html, url, was ? parseRoPrice(was) : null);
+    return baseProduct("forit", id, html, url, { listPriceBani: was ? parseRoPrice(was) : null });
   },
 };

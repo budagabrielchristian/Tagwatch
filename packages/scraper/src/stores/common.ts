@@ -1,7 +1,18 @@
-import { productFromJsonLd } from "../jsonld.ts";
+import { jsonLdOffers, type JsonLdOffer } from "../jsonld.ts";
 import { ParseError, type ScrapedProduct, type ScraperStore } from "../types.ts";
 
-const ENTITIES: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " };
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  quot: '"',
+  apos: "'",
+  lt: "<",
+  gt: ">",
+  nbsp: " ",
+  icirc: "î",
+  acirc: "â",
+  Icirc: "Î",
+  Acirc: "Â",
+};
 
 export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
@@ -9,41 +20,103 @@ export function decodeEntities(text: string): string {
       const n = code[1]?.toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
       return Number.isFinite(n) ? String.fromCodePoint(n) : whole;
     }
-    return ENTITIES[code.toLowerCase()] ?? whole;
+    return ENTITIES[code] ?? ENTITIES[code.toLowerCase()] ?? whole;
   });
 }
 
-function metaContent(html: string, property: string): string | null {
-  const re = new RegExp(`<meta[^>]+(?:property|name)=["']${property}["'][^>]*content=["']([^"']*)["']`, "i");
-  return html.match(re)?.[1] ?? null;
+/** Conținutul unui `<meta>`, oricare ar fi ordinea atributelor. */
+export function metaContent(html: string, property: string): string | null {
+  for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = m[0];
+    const key = tag.match(/\b(?:property|name)=["']([^"']+)["']/i)?.[1];
+    if (key?.toLowerCase() !== property.toLowerCase()) continue;
+    const v = tag.match(/\bcontent=["']([^"']*)["']/i)?.[1];
+    return v ? decodeEntities(v) : null;
+  }
+  return null;
 }
 
-/**
- * Partea comună: titlul, prețul, moneda și stocul din JSON-LD; fiecare magazin adaugă prețul tăiat.
- */
+export const cleanTitle = (t: string): string => decodeEntities(t).replace(/\s+/g, " ").trim();
+
+/** Linkul ca host + cale, fără parametri și fără „/” final, ca să comparăm linkuri. */
+export function urlKey(raw: string, base?: string): string | null {
+  try {
+    const u = new URL(raw, base);
+    return (u.hostname.replace(/^www\./, "") + u.pathname).replace(/\/+$/, "").toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** Oferta variantei din link, dacă pagina are mai multe; altfel prima. */
+export function offerForUrl(offers: JsonLdOffer[], url: string): JsonLdOffer | undefined {
+  const key = urlKey(url);
+  return offers.find((o) => o.url && urlKey(o.url, url) === key) ?? offers[0];
+}
+
+/** Pentru o pagină cu mărimi la același preț: cea mai ieftină variantă în stoc, altfel cea mai ieftină. */
+export function cheapestOffer(offers: JsonLdOffer[]): JsonLdOffer | undefined {
+  const priced = offers.filter((o) => o.priceBani !== null);
+  const pool = priced.some((o) => o.inStock) ? priced.filter((o) => o.inStock) : priced;
+  const best = [...pool].sort((a, b) => a.priceBani! - b.priceBani!)[0];
+  if (!best) return offers[0];
+  // Produsul e în stoc dacă măcar o mărime e în stoc.
+  const anyKnown = offers.some((o) => o.inStock !== null);
+  return { ...best, inStock: anyKnown ? offers.some((o) => o.inStock) : null };
+}
+
+export interface BaseOptions {
+  /** Prețul tăiat afișat de magazin, în bani. */
+  listPriceBani?: number | null;
+  /** Cum alegem oferta când pagina are mai multe (variante). Implicit: cea din link, altfel prima. */
+  pick?: (offers: JsonLdOffer[]) => JsonLdOffer | undefined;
+  /** Titlul, când cel din JSON-LD nu e potrivit (ex. conține mărimea). */
+  title?: string | null;
+  /** Prețul afișat, când JSON-LD dă altceva (ex. prețul cu cod promoțional). */
+  priceBani?: number | null;
+}
+
+/** Partea comună: titlul, prețul, moneda și stocul din JSON-LD; fiecare magazin adaugă ce lipsește. */
 export function baseProduct(
   store: ScraperStore,
   externalId: string,
   html: string,
   url: string,
-  listPriceBani: number | null,
+  options: BaseOptions = {},
 ): ScrapedProduct {
-  const ld = productFromJsonLd(html);
-  if (!ld || ld.priceBani === null) throw new ParseError(store, url, "pagina nu are preț în datele structurate");
+  const offers = jsonLdOffers(html);
+  const offer = options.pick ? options.pick(offers) : offerForUrl(offers, url);
+  const priceBani = options.priceBani ?? offer?.priceBani ?? null;
+  if (!offer || priceBani === null) throw new ParseError(store, url, "pagina nu are preț în datele structurate");
 
-  const title = decodeEntities(ld.name ?? metaContent(html, "og:title") ?? "").replace(/\s+/g, " ").trim();
+  const title = cleanTitle(options.title ?? offer.name ?? offer.groupName ?? metaContent(html, "og:title") ?? "");
   if (!title) throw new ParseError(store, url, "pagina nu are titlu");
 
-  return {
+  return finish({
     store,
     externalId,
     url,
     title,
-    currency: ld.currency ?? "RON",
-    priceBani: ld.priceBani,
-    // Un preț „tăiat” mai mic sau egal cu prețul de acum nu e o reducere.
-    listPriceBani: listPriceBani !== null && listPriceBani > ld.priceBani ? listPriceBani : null,
-    inStock: ld.inStock ?? false,
-    sku: ld.sku,
-  };
+    currency: offer.currency ?? "RON",
+    priceBani,
+    listPriceBani: options.listPriceBani ?? null,
+    inStock: offer.inStock,
+    sku: offer.sku,
+  });
 }
+
+/** Un preț „tăiat” mai mic sau egal cu prețul de acum nu e o reducere. */
+export function finish(p: ScrapedProduct): ScrapedProduct {
+  return { ...p, listPriceBani: p.listPriceBani !== null && p.listPriceBani > p.priceBani ? p.listPriceBani : null };
+}
+
+/** `new URL()` care nu aruncă. */
+export function tryUrl(raw: string): URL | null {
+  try {
+    return new URL(raw);
+  } catch {
+    return null;
+  }
+}
+
+export const onHost = (u: URL, host: string): boolean => u.hostname === host || u.hostname === `www.${host}`;
