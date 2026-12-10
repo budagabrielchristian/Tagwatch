@@ -1,6 +1,6 @@
 import { computeVerdict, parseProductUrl } from "@tagwatch/shared";
 import { describe, expect, it } from "vitest";
-import { buildHistory, SCENARIOS } from "@/mocks/series";
+import { buildHistory, SCENARIOS } from "@tagwatch/shared/demo";
 
 const TODAY = "2026-12-10";
 

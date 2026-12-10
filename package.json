@@ -10,7 +10,8 @@
     "dev": "npm run dev -w @tagwatch/web",
     "build": "npm run build -w @tagwatch/web",
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:api": "npm run dev -w @tagwatch/api"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

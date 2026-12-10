@@ -316,3 +316,21 @@ export const UserStats = z.object({
   realSavings: z.array(z.object({ currency: Currency, bani: z.number().int() })),
 });
 export type UserStats = z.infer<typeof UserStats>;
+
+/** Setările unui cont nou: toate magazinele, alerte pe ambele canale, liniște noaptea. */
+export const defaultSettings = (): UserSettings => ({
+  notifications: {
+    telegram: true,
+    email: true,
+    weeklyDigest: false,
+    quietHours: { enabled: true, from: "22:00", to: "08:00" },
+  },
+  preferences: { stores: [...StoreCode.options], defaultMinDropPct: null, sizes: { shoes: null, clothes: null, jeans: null } },
+});
+
+export const ForgotPasswordInput = z.object({ email: z.email("Emailul nu pare corect.") });
+export type ForgotPasswordInput = z.infer<typeof ForgotPasswordInput>;
+
+/** Parola nouă, cu tokenul din linkul primit pe email. */
+export const ResetPasswordInput = z.object({ token: z.string().min(20).max(200), password: Password });
+export type ResetPasswordInput = z.infer<typeof ResetPasswordInput>;

@@ -1,0 +1,30 @@
+/** Setările serverului, din variabilele de mediu (fișierul .env, vezi .env.example). */
+export interface Config {
+  port: number;
+  /** Postgres pe server; fără el, PGlite local în `dataDir`. */
+  databaseUrl: string | undefined;
+  dataDir: string;
+  /** Adresa frontendului, pentru linkul de resetare a parolei. */
+  appUrl: string;
+  /** Cookie-ul de sesiune merge doar pe HTTPS. Oprit local, pe http://localhost. */
+  secureCookies: boolean;
+  /** Contul demo (intră fără parolă, cu produsele demonstrative). Pornit implicit doar local. */
+  demoAccount: boolean;
+  /** Scraper-ul rulează în același proces. Oprit în teste. */
+  worker: boolean;
+}
+
+const flag = (v: string | undefined, fallback: boolean) => (v == null || v === "" ? fallback : v === "1" || v === "true");
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const production = env.NODE_ENV === "production";
+  return {
+    port: Number(env.PORT ?? 3000),
+    databaseUrl: env.DATABASE_URL || undefined,
+    dataDir: env.DATA_DIR ?? "data/pglite",
+    appUrl: env.APP_URL ?? "http://localhost:5173",
+    secureCookies: flag(env.SECURE_COOKIES, production),
+    demoAccount: flag(env.DEMO_ACCOUNT, !production),
+    worker: flag(env.WORKER, true),
+  };
+}

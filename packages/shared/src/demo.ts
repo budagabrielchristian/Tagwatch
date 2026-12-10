@@ -1,4 +1,5 @@
-import { addDays, type Currency, type PricePoint, type StoreCode, type VerdictCode } from "@tagwatch/shared";
+import { addDays } from "./days";
+import type { Currency, PricePoint, StoreCode, VerdictCode } from "./schemas";
 
 /**
  * Serii de preț sintetice, cu verdictul cunoscut dinainte. Sunt date demonstrative, fără mărci reale,

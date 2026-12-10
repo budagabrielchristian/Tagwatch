@@ -1,4 +1,4 @@
-import { StoreCode, type User, type UserSettings } from "@tagwatch/shared";
+import { defaultSettings, StoreCode, type User, type UserSettings } from "@tagwatch/shared";
 import { DEMO_USER_ID, dropUserData, switchUser } from "./db";
 
 /**
@@ -13,16 +13,6 @@ interface StoredUser extends Omit<User, "hasPassword"> {
 
 const USERS_KEY = "tagwatch:mock-users:v1";
 const SESSION_KEY = "tagwatch:mock-session:v1";
-
-export const defaultSettings = (): UserSettings => ({
-  notifications: {
-    telegram: true,
-    email: true,
-    weeklyDigest: false,
-    quietHours: { enabled: true, from: "22:00", to: "08:00" },
-  },
-  preferences: { stores: [...StoreCode.options], defaultMinDropPct: null, sizes: { shoes: null, clothes: null, jeans: null } },
-});
 
 /** Contul demonstrativ: intră cu un clic din pagina de conectare, fără parolă cunoscută. */
 const demoUser = (): StoredUser => ({

@@ -18,7 +18,7 @@ import {
   type Watch,
 } from "@tagwatch/shared";
 import { catalogByUrl, catalogRead } from "./catalog";
-import { buildHistory, SCENARIOS } from "./series";
+import { buildHistory, SCENARIOS } from "@tagwatch/shared/demo";
 
 /** Baza de date simulată, în memorie, cu modificările utilizatorului salvate în localStorage. */
 
