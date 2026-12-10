@@ -1,0 +1,37 @@
+/** Magazinele pe care scraper-ul le știe deja. Lista e în docs/surse-scraping.md. */
+export type ScraperStore = "forit" | "itgalaxy";
+
+/** Ce păstrăm dintr-o pagină de produs: doar preț, stoc, titlu și link. Fără poze sau descrieri. */
+export interface ScrapedProduct {
+  store: ScraperStore;
+  externalId: string;
+  url: string;
+  title: string;
+  currency: string;
+  /** Prețul de vânzare, în bani. */
+  priceBani: number;
+  /** Prețul tăiat afișat de magazin, în bani; null când nu e afișat unul. */
+  listPriceBani: number | null;
+  inStock: boolean;
+  sku: string | null;
+}
+
+export interface StoreAdapter {
+  id: ScraperStore;
+  name: string;
+  /** Recunoaște un link de produs al magazinului și îi întoarce ID-ul. */
+  productId(url: string): string | null;
+  parse(html: string, url: string): ScrapedProduct;
+}
+
+export class ParseError extends Error {
+  readonly store: ScraperStore;
+  readonly url: string;
+
+  constructor(store: ScraperStore, url: string, message: string) {
+    super(`${store}: ${message} (${url})`);
+    this.name = "ParseError";
+    this.store = store;
+    this.url = url;
+  }
+}
