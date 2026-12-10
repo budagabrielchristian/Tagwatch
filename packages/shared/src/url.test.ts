@@ -21,6 +21,20 @@ describe("storeFromHost", () => {
 });
 
 describe("parseProductUrl", () => {
+  it("About You: fiecare mărime (`vid`) e un produs urmărit separat", () => {
+    expect(parseProductUrl("https://www.aboutyou.ro/p/marca/sneaker-test-32191359?vid=92521395&utm_source=x")).toEqual({
+      store: "aboutyou",
+      externalId: "32191359:92521395",
+      canonicalUrl: "https://www.aboutyou.ro/p/marca/sneaker-test-32191359?vid=92521395",
+    });
+    expect(parseProductUrl("https://www.aboutyou.ro/p/marca/sneaker-test-32191359")).toEqual({
+      store: "aboutyou",
+      externalId: "32191359",
+      canonicalUrl: "https://www.aboutyou.ro/p/marca/sneaker-test-32191359",
+    });
+    expect(parseProductUrl("https://www.aboutyou.ro/c/femei/pantofi-20208")).toBeNull();
+  });
+
   it("eMAG: codul din /pd/, fără parametri de tracking", () => {
     expect(parseProductUrl("https://www.emag.ro/telefon-demo-128gb/pd/dq1abcbbm/?ref=hp_prod&X-Search-Id=1")).toEqual({
       store: "emag",

@@ -13,7 +13,7 @@ import {
   type UserStats,
   type Watch,
 } from "@tagwatch/shared";
-import { catalogPrice } from "./catalog";
+import { catalogByUrl, catalogRead, sizeLabel } from "./catalog";
 import { buildHistory, SCENARIOS } from "./series";
 
 /** Baza de date simulată, în memorie, cu modificările utilizatorului salvate în localStorage. */
@@ -30,6 +30,8 @@ interface StoredProduct {
   lastCheckedAt: string | null;
   addedAt: string;
   imageUrl?: string | null;
+  /** Mărimea urmărită („mărimea 38”). */
+  variant?: string | null;
 }
 
 interface Persisted {
@@ -148,6 +150,7 @@ function summarize(p: StoredProduct): ProductSummary {
     lastCheckedAt: p.lastCheckedAt,
     addedAt: p.addedAt,
     imageUrl: p.imageUrl ?? null,
+    variant: p.variant ?? null,
   };
 }
 
@@ -204,14 +207,22 @@ export const db = {
   /** Adaugă un produs și simulează verificarea în fundal: în coadă → se citește → gata. */
   add(
     rawUrl: string,
-    extra: { title?: string; imageUrl?: string | null } = {},
+    extra: { title?: string; imageUrl?: string | null; variant?: string } = {},
   ): { product: ProductSummary } | { error: string; existingId?: string } {
     const parsed = parseProductUrl(rawUrl);
     if (!parsed) {
-      return { error: "Linkul nu pare o pagină de produs de pe eMAG, Altex sau Amazon." };
+      return { error: "Linkul nu pare o pagină de produs de pe eMAG, Altex, Amazon sau About You." };
+    }
+    // Un produs cu mărimi se urmărește pe mărime: prețul și stocul diferă de la una la alta.
+    const known = catalogByUrl(parsed.store, parsed.externalId);
+    if (known?.variants?.length && !parsed.externalId.includes(":")) {
+      return { error: "Alege mărimea pe care o vrei." };
     }
     const existing = all().find((p) => p.store === parsed.store && p.externalId === parsed.externalId);
-    if (existing) return { error: "Urmărești deja produsul ăsta.", existingId: existing.id };
+    if (existing) {
+      return { error: existing.variant ? "Urmărești deja mărimea asta." : "Urmărești deja produsul ăsta.", existingId: existing.id };
+    }
+    const read = catalogRead(parsed.store, parsed.externalId);
 
     const p: StoredProduct = {
       id: `p-${Date.now().toString(36)}`,
@@ -221,6 +232,7 @@ export const db = {
       title: extra.title ?? titleFromUrl(rawUrl) ?? "Produs nou",
       currency: parsed.store === "amazon" ? "EUR" : "RON",
       imageUrl: extra.imageUrl ?? null,
+      variant: read?.variant ?? (extra.variant ? sizeLabel(extra.variant) : null),
       history: [],
       scrape: "queued",
       lastCheckedAt: null,
@@ -237,13 +249,15 @@ export const db = {
       // Prima citire: un singur punct de istoric. Dacă magazinul afișează o reducere,
       // detectorul răspunde cinstit „Date insuficiente”.
       const seed = [...p.externalId].reduce((a, c) => a + c.charCodeAt(0), 0);
-      const price = catalogPrice(p.store, p.externalId) ?? (199 + ((seed * 7919) % 2800)) * 100 - 1;
+      const price = read?.priceBani ?? (199 + ((seed * 7919) % 2800)) * 100 - 1;
       const discounted = seed % 2 === 0;
+      // O mărime epuizată: fără preț azi, ca la un produs fără stoc. Alerta „revine în stoc” are sens.
+      const inStock = read?.inStock ?? true;
       p.history = [
         {
           day: today,
-          priceBani: price,
-          listPriceBani: discounted ? Math.round((price * 1.25) / 10000) * 10000 - 1 : null,
+          priceBani: inStock ? price : null,
+          listPriceBani: inStock && discounted ? Math.round((price * 1.25) / 10000) * 10000 - 1 : null,
         },
       ];
       p.scrape = "done";

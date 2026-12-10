@@ -1,8 +1,10 @@
 import type { StoreAdapter } from "../types.ts";
-import { baseProduct, onHost, tryUrl } from "./common.ts";
+import { baseProduct, cheapestOffer, onHost, tryUrl } from "./common.ts";
 
 /**
- * epantofi.ro: `/p/<nume>-<cod de bare>`. Prețul și stocul vin din JSON-LD (`ProductGroup`).
+ * epantofi.ro: `/p/<nume>-<cod de bare>`. Prețul și stocul vin din JSON-LD (`ProductGroup`), cu o ofertă pe mărime.
+ * Linkul nu alege o mărime, așa că prețul e „de la” și produsul e în stoc dacă măcar o mărime e;
+ * mărimile, fiecare cu stocul ei, sunt în `variants`.
  * Prețul tăiat stă doar în datele aplicației, minificate; nu-l citim până nu avem o sursă stabilă.
  */
 export const epantofi: StoreAdapter = {
@@ -16,6 +18,6 @@ export const epantofi: StoreAdapter = {
   },
 
   parse(html, url) {
-    return baseProduct("epantofi", this.productId(url) ?? "", html, url);
+    return baseProduct("epantofi", this.productId(url) ?? "", html, url, { pick: cheapestOffer, anyVariant: true });
   },
 };

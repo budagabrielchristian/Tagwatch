@@ -114,6 +114,7 @@ export function Alerts() {
                       </Link>
                       <p className="text-[13px] font-medium text-ink-2">
                         {p && <>{STORE_NAME[p.store]} · </>}
+                        {p?.variant && <>{p.variant} · </>}
                         <span className={w.active ? undefined : "line-through"}>
                           {describe(w, p)}
                         </span>

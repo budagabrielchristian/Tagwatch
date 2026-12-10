@@ -26,8 +26,8 @@ export const NOTINO = `<html><head>${ld({
   name: "Parfum Test",
   sku: "TEST_50",
   offers: [
-    { "@type": "Offer", price: 739, priceCurrency: "RON", availability: "https://schema.org/InStock", url: "/marca/parfum-test/p-111/" },
-    { "@type": "Offer", price: 314, priceCurrency: "RON", availability: "https://schema.org/OutOfStock", url: "/marca/parfum-test/p-222/" },
+    { "@type": "Offer", name: "Parfum Test 100 ml", price: 739, priceCurrency: "RON", availability: "https://schema.org/InStock", url: "/marca/parfum-test/p-111/" },
+    { "@type": "Offer", name: "Parfum Test 50 ml", price: 314, priceCurrency: "RON", availability: "https://schema.org/OutOfStock", url: "/marca/parfum-test/p-222/" },
   ],
 })}</head><body>
 <span data-has-line-through="true" data-testid="originalPriceLineThroughWrapper"><span data-testid="pd-price-wrapper"><span content="549">549</span></span></span>
@@ -41,11 +41,20 @@ export const ABOUTYOU = `<html><head>
 <meta data-rh="true" content="Marca Sneaker &#x27;Test&#x27; pe Roz | ABOUT YOU" property="og:title"/>
 ${ld([
   {
-    hasVariant: [
-      { name: "Marca Sneaker 'Test' (roz, 36)", offers: { "@type": "Offer", price: 259.9, priceCurrency: "RON", availability: "https://schema.org/InStock", sku: 1 } },
-      { name: "Marca Sneaker 'Test' (roz, 37)", offers: { "@type": "Offer", price: 199.9, priceCurrency: "RON", availability: "https://schema.org/OutOfStock", sku: 2 } },
-      { name: "Marca Sneaker 'Test' (roz, 38)", offers: { "@type": "Offer", price: 247.92, priceCurrency: "RON", availability: "https://schema.org/InStock", sku: 3 } },
-    ],
+    hasVariant: [36, 37, 38].map((size, i) => ({
+      "@type": "Product",
+      name: `Marca Sneaker 'Test' (roz, ${size})`,
+      size: String(size),
+      color: "roz",
+      offers: {
+        "@type": "Offer",
+        price: [259.9, 199.9, 247.92][i],
+        priceCurrency: "RON",
+        availability: `https://schema.org/${i === 1 ? "OutOfStock" : "InStock"}`,
+        sku: 100 + i,
+        url: `https://www.aboutyou.ro/p/marca/sneaker-test-32191359?vid=${100 + i}`,
+      },
+    })),
   },
 ])}</head><body><script>{"tracker":{"currencyCode":"RON","price":24792,"fullPrice":44790,"saleReduction":13800}}</script></body></html>`;
 
@@ -56,13 +65,26 @@ export const EPANTOFI = `<html><head>${ld({
   offers: { "@type": "Offer", price: 399.9, priceCurrency: "RON", url: "https://epantofi.ro/p/cizme-test-negru-5907964614111", availability: "https://schema.org/InStock" },
 })}</head><body></body></html>`;
 
+/** O pagină cu o ofertă pe mărime; linkul nu alege o mărime. */
+export const EPANTOFI_SIZES = `<html><head>${ld({
+  "@context": "https://schema.org",
+  "@type": "ProductGroup",
+  name: "Cizme test negru",
+  hasVariant: ["38", "39", "40"].map((size, i) => ({
+    "@type": "Product",
+    name: "Cizme test negru",
+    size,
+    offers: { "@type": "Offer", price: 399.9, priceCurrency: "RON", availability: `https://schema.org/${i === 1 ? "InStock" : "OutOfStock"}` },
+  })),
+})}</head><body></body></html>`;
+
 export const JYSK = `<html><head>${ld({
   "@context": "https://schema.org/",
   "@type": "ProductGroup",
   name: "TEST Prosoape",
   hasVariant: [
-    { "@type": "Product", name: "Prosop TEST 30x50 bej", sku: "1", offers: { "@type": "Offer", url: "https://jysk.ro/baie/prosoape/prosop-test-30x50-bej", priceCurrency: "RON", price: "9.5" } },
-    { "@type": "Product", name: "Prosop TEST 50x100 bej", sku: "2", offers: { "@type": "Offer", url: "https://jysk.ro/baie/prosoape/prosop-test-50x100-bej", priceCurrency: "RON", price: "18.5" } },
+    { "@type": "Product", name: "Prosop TEST 30x50 bej", size: "30x50", color: "bej", sku: "1", offers: { "@type": "Offer", url: "https://jysk.ro/baie/prosoape/prosop-test-30x50-bej", priceCurrency: "RON", price: "9.5" } },
+    { "@type": "Product", name: "Prosop TEST 50x100 bej", size: "50x100", color: "bej", sku: "2", offers: { "@type": "Offer", url: "https://jysk.ro/baie/prosoape/prosop-test-50x100-bej", priceCurrency: "RON", price: "18.5" } },
   ],
 })}</head><body></body></html>`;
 

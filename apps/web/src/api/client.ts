@@ -52,6 +52,8 @@ export const api = {
   addProduct: (input: AddProductInput) => request("/products", ProductSummary, { method: "POST", ...json(input) }),
   search: (q: string, signal?: AbortSignal) =>
     request(`/search?q=${encodeURIComponent(q)}`, z.array(SearchResult), { signal }),
+  preview: (url: string, signal?: AbortSignal) =>
+    request(`/preview?url=${encodeURIComponent(url)}`, SearchResult.nullable(), { signal }),
   refreshProduct: (id: string) => request(`/products/${id}/refresh`, ProductSummary, { method: "POST" }),
   deleteProduct: (id: string) => request(`/products/${id}`, null, { method: "DELETE" }),
 

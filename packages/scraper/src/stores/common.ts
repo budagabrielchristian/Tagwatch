@@ -65,6 +65,26 @@ export function cheapestOffer(offers: JsonLdOffer[]): JsonLdOffer | undefined {
   return { ...best, inStock: anyKnown ? offers.some((o) => o.inStock) : null };
 }
 
+/**
+ * Numele fiecărei variante, în ordinea ofertelor: mărimea și culoarea, fără ce e la fel la toate
+ * (About You: toate „roz”, deci „38”; JYSK: toate „50x100”, deci culoarea). Fără ele, ce rămâne
+ * din numele ofertei după numele produsului (Notino: „80 ml”). null când nu se poate spune.
+ */
+export function variantLabels(offers: JsonLdOffer[]): (string | null)[] {
+  const varies = (pick: (o: JsonLdOffer) => string | null) => new Set(offers.map(pick)).size > 1;
+  const bySize = varies((o) => o.size);
+  const byColor = varies((o) => o.color);
+  return offers.map((o) => {
+    const parts = [bySize ? o.size : null, byColor ? o.color : null].filter((x): x is string => Boolean(x));
+    if (parts.length) return parts.join(", ");
+    const base = o.name ?? o.groupName;
+    if (o.offerName && base && o.offerName.startsWith(base) && o.offerName.length > base.length) {
+      return o.offerName.slice(base.length).trim();
+    }
+    return null;
+  });
+}
+
 export interface BaseOptions {
   /** Prețul tăiat afișat de magazin, în bani. */
   listPriceBani?: number | null;
@@ -74,6 +94,8 @@ export interface BaseOptions {
   title?: string | null;
   /** Prețul afișat, când JSON-LD dă altceva (ex. prețul cu cod promoțional). */
   priceBani?: number | null;
+  /** Linkul nu alege o variantă: prețul e „de la”, nu al unei mărimi anume. */
+  anyVariant?: boolean;
 }
 
 /** Partea comună: titlul, prețul, moneda și stocul din JSON-LD; fiecare magazin adaugă ce lipsește. */
@@ -92,6 +114,19 @@ export function baseProduct(
   const title = cleanTitle(options.title ?? offer.name ?? offer.groupName ?? metaContent(html, "og:title") ?? "");
   if (!title) throw new ParseError(store, url, "pagina nu are titlu");
 
+  const labels = variantLabels(offers);
+  const variants =
+    offers.length > 1 && labels.every((l) => l !== null)
+      ? offers.map((o, i) => ({
+          label: labels[i]!,
+          url: o.url ? absoluteUrl(o.url, url) : null,
+          priceBani: o.priceBani,
+          inStock: o.inStock,
+        }))
+      : [];
+  const index = offers.indexOf(offer);
+  const variant = variants.length && !options.anyVariant && index >= 0 ? labels[index]! : null;
+
   return finish({
     store,
     externalId,
@@ -102,12 +137,23 @@ export function baseProduct(
     listPriceBani: options.listPriceBani ?? null,
     inStock: offer.inStock,
     sku: offer.sku,
+    variant,
+    variants,
   });
 }
 
 /** Un preț „tăiat” mai mic sau egal cu prețul de acum nu e o reducere. */
 export function finish(p: ScrapedProduct): ScrapedProduct {
   return { ...p, listPriceBani: p.listPriceBani !== null && p.listPriceBani > p.priceBani ? p.listPriceBani : null };
+}
+
+/** Un link relativ din pagină, făcut absolut; null dacă nu e link. */
+export function absoluteUrl(raw: string, base: string): string | null {
+  try {
+    return new URL(raw, base).href;
+  } catch {
+    return null;
+  }
 }
 
 /** `new URL()` care nu aruncă. */

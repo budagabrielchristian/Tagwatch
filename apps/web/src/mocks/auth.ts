@@ -21,7 +21,7 @@ export const defaultSettings = (): UserSettings => ({
     weeklyDigest: false,
     quietHours: { enabled: true, from: "22:00", to: "08:00" },
   },
-  preferences: { stores: ["emag", "altex", "amazon"], defaultMinDropPct: null },
+  preferences: { stores: ["emag", "altex", "amazon", "aboutyou"], defaultMinDropPct: null },
 });
 
 /** Contul demonstrativ: intră cu un clic din pagina de conectare, fără parolă cunoscută. */
@@ -38,7 +38,15 @@ const demoUser = (): StoredUser => ({
 function loadUsers(): StoredUser[] {
   try {
     const raw = localStorage.getItem(USERS_KEY);
-    if (raw) return JSON.parse(raw) as StoredUser[];
+    if (raw) {
+      const saved = JSON.parse(raw) as StoredUser[];
+      // About You a venit după: cine avea toate magazinele bifate îl primește bifat.
+      for (const u of saved) {
+        const s = u.settings.preferences.stores;
+        if (s.length === 3 && !s.includes("aboutyou")) s.push("aboutyou");
+      }
+      return saved;
+    }
   } catch {
     /* pornim de la zero */
   }

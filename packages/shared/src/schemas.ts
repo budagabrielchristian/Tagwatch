@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Magazinele suportate. */
-export const StoreCode = z.enum(["emag", "altex", "amazon"]);
+export const StoreCode = z.enum(["emag", "altex", "amazon", "aboutyou"]);
 export type StoreCode = z.infer<typeof StoreCode>;
 
 export const Currency = z.enum(["RON", "EUR"]);
@@ -73,6 +73,8 @@ export const ProductSummary = z.object({
   addedAt: z.string(),
   /** Fotografia produsului (URL). Null până avem una. */
   imageUrl: z.string().nullable(),
+  /** Mărimea (sau cantitatea, culoarea) urmărită, ca „mărimea 38”; null când produsul nu are variante. */
+  variant: z.string().nullable(),
 });
 export type ProductSummary = z.infer<typeof ProductSummary>;
 
@@ -104,7 +106,18 @@ export const AddProductInput = z.object({
   /** Din rezultatul căutării, ca produsul să aibă nume și poză înainte de prima citire. */
   title: z.string().optional(),
   imageUrl: z.string().nullable().optional(),
+  /** Mărimea aleasă; `url` e atunci linkul mărimii. */
+  variant: z.string().optional(),
 });
+
+/** O mărime (sau cantitate, culoare) a unui produs, cu linkul, prețul și stocul ei. */
+export const ProductVariant = z.object({
+  label: z.string(),
+  url: z.string(),
+  priceBani: z.number().int().nullable(),
+  inStock: z.boolean(),
+});
+export type ProductVariant = z.infer<typeof ProductVariant>;
 
 /** Un produs găsit după nume, într-un magazin. */
 export const SearchResult = z.object({
@@ -115,6 +128,8 @@ export const SearchResult = z.object({
   priceBani: z.number().int().nullable(),
   currency: Currency,
   imageUrl: z.string().nullable(),
+  /** Mărimile, când produsul are; utilizatorul alege una înainte să-l urmărească. */
+  variants: z.array(ProductVariant).optional(),
 });
 export type SearchResult = z.infer<typeof SearchResult>;
 export type AddProductInput = z.infer<typeof AddProductInput>;

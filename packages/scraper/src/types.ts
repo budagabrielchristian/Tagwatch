@@ -15,6 +15,18 @@ export interface ScrapedProduct {
   /** null când pagina nu spune (ex. JYSK încarcă stocul separat, prin JavaScript). */
   inStock: boolean | null;
   sku: string | null;
+  /** Varianta urmărită (mărimea, culoarea, cantitatea); null când pagina are una singură sau nu s-a ales una. */
+  variant: string | null;
+  /** Toate variantele paginii, când are mai multe, ca utilizatorul să-și aleagă mărimea. */
+  variants: ScrapedVariant[];
+}
+
+/** O variantă a produsului: o mărime, o culoare sau o cantitate, cu linkul, prețul și stocul ei. */
+export interface ScrapedVariant {
+  label: string;
+  url: string | null;
+  priceBani: number | null;
+  inStock: boolean | null;
 }
 
 export interface StoreAdapter {

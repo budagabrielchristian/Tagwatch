@@ -63,6 +63,8 @@ describe("Forit", () => {
       listPriceBani: 126080,
       inStock: true,
       sku: "ASP-1",
+      variant: null,
+      variants: [],
     });
   });
 

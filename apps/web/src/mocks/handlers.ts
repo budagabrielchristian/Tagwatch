@@ -2,6 +2,7 @@ import {
   AddProductInput,
   ChangePasswordInput,
   LoginInput,
+  parseProductUrl,
   RegisterInput,
   UpdateAccountInput,
   UpsertWatchInput,
@@ -10,7 +11,7 @@ import {
 import { delay, http, HttpResponse } from "msw";
 import { z } from "zod";
 import { auth } from "./auth";
-import { searchCatalog } from "./catalog";
+import { catalogByUrl, searchCatalog } from "./catalog";
 import { db } from "./db";
 
 /** Doherty: răspunsurile simulate vin în 80–160ms, ca un API rapid. Scraping-ul rulează separat, în fundal. */
@@ -137,6 +138,13 @@ export const handlers = [
     const q = new URL(request.url).searchParams.get("q") ?? "";
     const stores = auth.settings()?.preferences.stores;
     return HttpResponse.json(searchCatalog(q, db.list()).filter((r) => !stores || stores.includes(r.store)));
+  })),
+
+  /** Ce știm despre un link lipit înainte de a-l urmări: titlul, prețul și mărimile, dacă are. */
+  http.get("/api/preview", guarded(async ({ request }) => {
+    await fast();
+    const parsed = parseProductUrl(new URL(request.url).searchParams.get("url") ?? "");
+    return HttpResponse.json(parsed ? catalogByUrl(parsed.store, parsed.externalId) : null);
   })),
 
   http.post("/api/products", guarded(async ({ request }) => {

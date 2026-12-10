@@ -56,12 +56,22 @@ export function useSearch(term: string) {
   });
 }
 
+/** Ce știm despre un link lipit (titlu, preț, mărimi), înainte să fie urmărit. */
+export function usePreview(url: string | null) {
+  return useQuery({
+    queryKey: ["preview", url],
+    queryFn: ({ signal }) => api.preview(url!, signal),
+    enabled: Boolean(url),
+    staleTime: 60_000,
+  });
+}
+
 export function useAddProduct() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: AddProductInput) => api.addProduct(input),
     // Doherty: cardul apare imediat, înainte de răspunsul serverului.
-    onMutate: async ({ url, title, imageUrl }: AddProductInput) => {
+    onMutate: async ({ url, title, imageUrl, variant }: AddProductInput) => {
       const parsed = parseProductUrl(url);
       const prev = qc.getQueryData<ProductSummary[]>(keys.products);
       if (!parsed || !prev || prev.some((p) => productKey(p) === productKey(parsed))) return { prev, tempId: null };
@@ -86,6 +96,7 @@ export function useAddProduct() {
         lastCheckedAt: null,
         addedAt: new Date().toISOString(),
         imageUrl: imageUrl ?? null,
+        variant: variant ? `mărimea ${variant}` : null,
       };
       qc.setQueryData<ProductSummary[]>(keys.products, [optimistic, ...prev]);
       return { prev, tempId };

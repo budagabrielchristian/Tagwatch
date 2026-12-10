@@ -130,7 +130,8 @@ export function ProductCard({
 
         <div className="flex flex-1 flex-col px-2 pb-2 pt-4">
           <p className="text-[13px] font-medium text-ink-2" aria-live="polite">
-            {STORE_NAME[p.store]} · <Status p={p} />
+            {STORE_NAME[p.store]}
+            {p.variant && <> · {p.variant}</>} · <Status p={p} />
           </p>
           <h3 className="mt-1.5 min-h-12">
             <Link

@@ -49,11 +49,16 @@ Termenii permit, dar unele magazine blochează tehnic roboții. Nu trecem de blo
 |---|---|---|---|
 | Forit | JSON-LD | da | da |
 | Carrefour | JSON-LD | da | da |
-| About You | cea mai ieftină mărime în stoc | da („Preț original”) | da, dacă măcar o mărime e în stoc |
+| About You | mărimea din link (`?vid=`); fără ea, „de la” (cea mai ieftină mărime în stoc) | da („Preț original”), când e al mărimii urmărite | al mărimii; fără ea, da dacă măcar o mărime e în stoc |
 | Notino | prețul afișat al variantei din link (nu cel cu cod promoțional) | doar când e tăiat pe pagină | da |
-| epantofi | JSON-LD | nu (stă doar în datele minificate ale aplicației) | da |
+| epantofi | „de la” (linkul nu alege mărimea) | nu (stă doar în datele minificate ale aplicației) | da dacă măcar o mărime e în stoc; fiecare mărime are stocul ei în `variants` |
 | Elefant | prețul afișat (pagina nu are JSON-LD) | nu încă (n-am văzut o pagină redusă) | după butonul „Adaugă în coș” |
 | JYSK | varianta din link | nu | nu (se încarcă prin JavaScript) |
+
+Pentru produsele cu mărimi, cantități sau culori, scraper-ul întoarce și lista `variants` (nume, link, preț, stoc),
+iar `variant` spune care e urmărită. În aplicație, un produs cu mărimi se urmărește pe mărime: utilizatorul
+o alege la adăugare, iar prețul, stocul și alertele sunt ale ei. Mai rămâne de aflat cum alege epantofi
+mărimea prin link; până atunci, prețul de acolo e „de la”.
 
 ## 2. Doar cu acordul lor sau prin feed de afiliere
 

@@ -1,4 +1,4 @@
-import type { ProductSummary, SearchResult, StoreCode } from "@tagwatch/shared";
+import type { ProductSummary, ProductVariant, SearchResult, StoreCode } from "@tagwatch/shared";
 
 /**
  * Catalogul simulat în care caută bara de căutare până pornește backend-ul.
@@ -25,7 +25,23 @@ const ITEMS: Item[] = [
   ["emag", "DEMOC702", "Set de construcție tehnic, mașină de curse, 1.000 de piese", 749.99, "blocks"],
   ["altex", "DEMOC801", "Aspirator vertical fără fir, 45 de minute autonomie", 1199.99, "stickvac"],
   ["emag", "DEMOC802", "Aspirator de mână fără fir, pentru mașină", 249.99, "stickvac"],
+  ["aboutyou", "31000101", "Sneakers din piele întoarsă, roz", 247.92, null],
+  ["aboutyou", "31000202", "Geacă de iarnă matlasată, negru", 389.9, null],
+  ["aboutyou", "31000303", "Blugi drepți cu talie înaltă, albastru deschis", 179.9, null],
 ];
+
+/**
+ * Mărimile produselor de modă: [mărime, în stoc]. Prețul e același la toate mărimile, ca pe About You;
+ * stocul diferă, și de asta se urmărește mărimea ta, nu produsul.
+ */
+const SIZES: Record<string, [label: string, inStock: boolean][]> = {
+  "31000101": [["36", true], ["37", false], ["38", true], ["39", true], ["40", false], ["41", true]],
+  "31000202": [["XS", false], ["S", true], ["M", true], ["L", false], ["XL", true]],
+  "31000303": [["26", true], ["27", true], ["28", false], ["29", true], ["30", true], ["32", false]],
+};
+
+/** Codul unei mărimi, ca `vid` din linkurile About You. */
+const vidFor = (id: string, i: number) => `${id.slice(-3)}${String(i + 1).padStart(3, "0")}`;
 
 const slug = (s: string) =>
   fold(s)
@@ -35,6 +51,7 @@ const slug = (s: string) =>
 
 function urlFor(store: StoreCode, id: string, title: string): string {
   if (store === "amazon") return `https://www.amazon.de/dp/${id}`;
+  if (store === "aboutyou") return `https://www.aboutyou.ro/p/demo/${slug(title)}-${id}`;
   if (store === "altex") return `https://altex.ro/${slug(title)}/cpd/${id}/`;
   return `https://www.emag.ro/${slug(title)}/pd/${id}/`;
 }
@@ -44,28 +61,58 @@ function fold(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-export const CATALOG: SearchResult[] = ITEMS.map(([store, id, title, price, photo]) => ({
-  store,
-  externalId: id,
-  url: urlFor(store, id, title),
-  title,
-  priceBani: Math.round(price * 100),
-  currency: store === "amazon" ? "EUR" : "RON",
-  imageUrl: photo ? `/demo/${photo}-640.webp` : null,
-}));
+export const CATALOG: SearchResult[] = ITEMS.map(([store, id, title, price, photo]) => {
+  const url = urlFor(store, id, title);
+  const priceBani = Math.round(price * 100);
+  const sizes = SIZES[id];
+  const variants: ProductVariant[] | undefined = sizes?.map(([label, inStock], i) => ({
+    label,
+    url: `${url}?vid=${vidFor(id, i)}`,
+    priceBani,
+    inStock,
+  }));
+  return {
+    store,
+    externalId: id,
+    url,
+    title,
+    priceBani,
+    currency: store === "amazon" ? "EUR" : "RON",
+    imageUrl: photo ? `/demo/${photo}-640.webp` : null,
+    ...(variants ? { variants } : {}),
+  };
+});
 
-/** Prețul din catalog, pentru prima citire simulată a unui produs adăugat din căutare. */
-export function catalogPrice(store: StoreCode, externalId: string): number | null {
-  return CATALOG.find((c) => c.store === store && c.externalId === externalId)?.priceBani ?? null;
+/** Produsul din catalog după link, cu mărimile lui; pentru un link lipit. */
+export function catalogByUrl(store: StoreCode, externalId: string): SearchResult | null {
+  const [id] = externalId.split(":");
+  return CATALOG.find((c) => c.store === store && c.externalId === id) ?? null;
 }
 
-const STORE_WORDS: Record<StoreCode, string> = { emag: "emag", altex: "altex", amazon: "amazon" };
+/**
+ * Prima citire simulată a unui produs adăugat: prețul din catalog și stocul mărimii, când e una.
+ * `externalId` e `<cod>:<cod mărime>` pentru o mărime.
+ */
+export function catalogRead(store: StoreCode, externalId: string): { priceBani: number; inStock: boolean; variant: string | null } | null {
+  const item = catalogByUrl(store, externalId);
+  if (!item || item.priceBani == null) return null;
+  const vid = externalId.split(":")[1];
+  const v = vid ? item.variants?.find((x) => x.url.endsWith(`vid=${vid}`)) : undefined;
+  if (vid && !v) return null;
+  return { priceBani: v?.priceBani ?? item.priceBani, inStock: v?.inStock ?? true, variant: v ? sizeLabel(v.label) : null };
+}
+
+/** Cum scriem mărimea în aplicație: „mărimea 38”. */
+export const sizeLabel = (label: string) => `mărimea ${label}`;
+
+const STORE_WORDS: Record<StoreCode, string> = { emag: "emag", altex: "altex", amazon: "amazon", aboutyou: "about you aboutyou" };
 
 /** Caută în catalog și în produsele deja urmărite. Toate cuvintele trebuie să apară în titlu sau în numele magazinului. */
 export function searchCatalog(q: string, tracked: ProductSummary[]): SearchResult[] {
   const words = fold(q).split(/\s+/).filter((w) => w.length > 0);
   if (words.length === 0 || fold(q).trim().length < 2) return [];
-  const fromTracked: SearchResult[] = tracked.map((p) => ({
+  // O mărime urmărită nu apare separat: produsul ei din catalog îi arată mărimile, cu cele urmărite marcate.
+  const fromTracked: SearchResult[] = tracked.filter((p) => !p.variant).map((p) => ({
     store: p.store,
     externalId: p.externalId,
     url: p.url,

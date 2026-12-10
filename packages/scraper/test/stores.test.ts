@@ -13,6 +13,7 @@ import {
   ELEFANT_UNAVAILABLE,
   ELEFANT_URL,
   EPANTOFI,
+  EPANTOFI_SIZES,
   JYSK,
   JYSK_CATEGORY,
   NOTINO,
@@ -60,6 +61,11 @@ describe("Notino", () => {
     expect(p.priceBani).toBe(44900);
     expect(p.inStock).toBe(false);
     expect(p.listPriceBani).toBe(54900);
+    expect(p.variant).toBe("50 ml");
+    expect(p.variants.map((v) => [v.label, v.url])).toEqual([
+      ["100 ml", "https://www.notino.ro/marca/parfum-test/p-111/"],
+      ["50 ml", "https://www.notino.ro/marca/parfum-test/p-222/"],
+    ]);
   });
 
   it("ignoră prețul „original” când nu e tăiat", () => {
@@ -68,13 +74,31 @@ describe("Notino", () => {
 });
 
 describe("About You", () => {
-  it("ia cea mai ieftină mărime în stoc și titlul fără mărime", () => {
+  const base = "https://www.aboutyou.ro/p/marca/sneaker-test-32191359";
+
+  it("urmărește mărimea din link: prețul și stocul ei", () => {
+    const p = aboutyou.parse(ABOUTYOU, `${base}?vid=101`);
+    expect(p).toMatchObject({ variant: "37", priceBani: 19990, inStock: false, listPriceBani: null });
+    expect(p.variants.map((v) => v.label)).toEqual(["36", "37", "38"]);
+    expect(p.variants[1]).toEqual({ label: "37", url: `${base}?vid=101`, priceBani: 19990, inStock: false });
+  });
+
+  it("prețul tăiat al paginii se ia doar când e al mărimii urmărite", () => {
+    expect(aboutyou.parse(ABOUTYOU, `${base}?vid=102`).listPriceBani).toBe(44790);
+  });
+
+  it("o mărime care nu mai e pe pagină dă eroare, nu prețul altei mărimi", () => {
+    expect(() => aboutyou.parse(ABOUTYOU, `${base}?vid=999`)).toThrow(/mărimea 999/);
+  });
+
+  it("fără mărime în link: cea mai ieftină mărime în stoc, ca preț „de la”", () => {
     const p = aboutyou.parse(ABOUTYOU, "https://www.aboutyou.ro/p/marca/sneaker-test-32191359");
     expect(p).toMatchObject({
       title: "Marca Sneaker 'Test' pe Roz",
       priceBani: 24792,
       listPriceBani: 44790,
       inStock: true,
+      variant: null,
     });
   });
 });
@@ -83,13 +107,20 @@ describe("epantofi", () => {
   it("citește ProductGroup cu ofertă directă", () => {
     const p = epantofi.parse(EPANTOFI, "https://epantofi.ro/p/cizme-test-negru-5907964614111");
     expect(p).toMatchObject({ title: "Cizme test negru", priceBani: 39990, listPriceBani: null, inStock: true });
+    expect(p.variants).toEqual([]);
+  });
+
+  it("cu mărimi: preț „de la”, în stoc dacă măcar o mărime e, fiecare mărime cu stocul ei", () => {
+    const p = epantofi.parse(EPANTOFI_SIZES, "https://epantofi.ro/p/cizme-test-negru-5907964614111");
+    expect(p).toMatchObject({ variant: null, inStock: true, priceBani: 39990 });
+    expect(p.variants.map((v) => [v.label, v.inStock])).toEqual([["38", false], ["39", true], ["40", false]]);
   });
 });
 
 describe("JYSK", () => {
   it("alege varianta din link; stocul rămâne necunoscut", () => {
     const p = jysk.parse(JYSK, "https://jysk.ro/baie/prosoape/prosop-test-50x100-bej");
-    expect(p).toMatchObject({ title: "Prosop TEST 50x100 bej", priceBani: 1850, inStock: null, sku: "2" });
+    expect(p).toMatchObject({ title: "Prosop TEST 50x100 bej", priceBani: 1850, inStock: null, sku: "2", variant: "50x100" });
   });
 
   it("o pagină de categorie dă ParseError", () => {

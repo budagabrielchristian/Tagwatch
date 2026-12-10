@@ -52,6 +52,8 @@ export const elefant: StoreAdapter = {
       listPriceBani: null,
       inStock,
       sku: id,
+      variant: null,
+      variants: [],
     });
   },
 };

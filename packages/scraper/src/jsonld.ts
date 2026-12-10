@@ -12,10 +12,15 @@ export interface JsonLdOffer {
   currency: string | null;
   /** null când pagina nu spune nimic despre stoc. */
   inStock: boolean | null;
+  /** Numele ofertei, când îl are (Notino: „La Bomba 80 ml”). */
+  offerName: string | null;
+  /** Mărimea și culoarea variantei, când pagina le dă (`size`, `color`). */
+  size: string | null;
+  color: string | null;
 }
 
 /** Ce citim din blocul schema.org `Product` al unei pagini de produs. */
-export type JsonLdProduct = Omit<JsonLdOffer, "groupName" | "url">;
+export type JsonLdProduct = Pick<JsonLdOffer, "name" | "sku" | "priceBani" | "currency" | "inStock">;
 
 type Json = Record<string, unknown>;
 
@@ -87,6 +92,9 @@ export function jsonLdOffers(html: string): JsonLdOffer[] {
         priceBani: parseDecimalPrice(offer["price"] ?? offer["lowPrice"]),
         currency: str(offer["priceCurrency"])?.toUpperCase() ?? null,
         inStock: stockFrom(offer["availability"]),
+        offerName: str(offer["name"]),
+        size: str(node["size"]),
+        color: str(node["color"]),
       });
     }
     for (const v of nodes(node["hasVariant"])) visit(v, name ?? groupName);

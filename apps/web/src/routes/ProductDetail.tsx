@@ -146,6 +146,7 @@ function ProductView({ product: p }: { product: Product }) {
         <div className="flex min-w-0 flex-col gap-4">
           <p className="text-[13px] font-medium text-ink-2" aria-live="polite">
             {STORE_NAME[p.store]} ·{" "}
+            {p.variant && <>{p.variant} · </>}
             {pending
               ? "se verifică acum"
               : p.lastCheckedAt
@@ -329,7 +330,7 @@ function ProductView({ product: p }: { product: Product }) {
               </h2>
               <p className="mt-2 text-[15px] text-ink-2">
                 Cu un cont gratuit afli pe Telegram sau pe email când scade
-                prețul, și urmărești orice produs din eMAG, Altex sau Amazon.
+                prețul, și urmărești orice produs din eMAG, Altex, Amazon sau About You.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link

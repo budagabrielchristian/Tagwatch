@@ -5,6 +5,7 @@ export const STORE_NAME: Record<StoreCode, string> = {
   emag: "eMAG",
   altex: "Altex",
   amazon: "Amazon",
+  aboutyou: "About You",
 };
 
 /** Numele magazinului ca text, fără logo-uri: interfața rămâne monocromă. */

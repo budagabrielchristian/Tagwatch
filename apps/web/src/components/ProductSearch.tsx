@@ -1,8 +1,8 @@
 import { parseProductUrl, type SearchResult } from "@tagwatch/shared";
-import { Check, Link2, LoaderCircle, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, Check, Link2, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { productKey, useSearch } from "@/api/queries";
+import { productKey, usePreview, useSearch } from "@/api/queries";
 import { PENDING_SEARCH_KEY } from "./LockedSearch";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/format";
@@ -14,6 +14,8 @@ export interface SearchPick {
   url: string;
   title?: string;
   imageUrl?: string | null;
+  /** Mărimea aleasă, când produsul are mărimi; `url` e atunci linkul mărimii. */
+  variant?: string;
 }
 
 interface ProductSearchProps {
@@ -58,7 +60,7 @@ function Highlight({ text, query }: { text: string; query: string }): ReactNode 
 }
 
 /**
- * Căutarea după numele produsului, în eMAG, Altex și Amazon (combobox ARIA).
+ * Căutarea după numele produsului, în eMAG, Altex, Amazon și About You (combobox ARIA).
  * Un link lipit merge și el: devine un singur rezultat, „Urmărește produsul din link”.
  */
 export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = false }: ProductSearchProps) {
@@ -90,12 +92,17 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
 
   const link = parseProductUrl(value.trim());
   const search = useSearch(link ? "" : term);
+  // Un link fără mărime aleasă: întrebăm ce știm despre el, ca să cerem mărimea dacă produsul are.
+  const preview = usePreview(link && !link.externalId.includes(":") ? link.canonicalUrl : null);
+  /** Produsul pentru care se alege mărimea; null cât timp se vede lista de rezultate. */
+  const [sizing, setSizing] = useState<SearchResult | null>(null);
   const results: SearchResult[] = useMemo(() => (link ? [] : (search.data ?? [])), [link, search.data]);
   const count = link ? 1 : results.length;
   const short = !link && value.trim().length < 2;
   const showPanel = open && !short;
 
   useEffect(() => setActive(0), [term, link?.externalId]);
+  useEffect(() => setSizing(null), [value]);
 
   // Un clic în afara câmpului închide lista.
   useEffect(() => {
@@ -107,23 +114,41 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
 
+  const reset = () => {
+    setValue("");
+    setTerm("");
+    setOpen(false);
+    setSizing(null);
+  };
+
   const choose = (index: number) => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"] [data-thumb]`);
     const from = (el ?? rootRef.current!).getBoundingClientRect();
+    const r = link ? preview.data : results[index];
+    // Un produs cu mărimi se urmărește pe mărime: întâi alegi mărimea.
+    if (r?.variants?.length) {
+      setSizing(r);
+      return;
+    }
     if (link) {
       const existing = tracked.get(productKey(link));
       if (existing) onOpen(existing);
       else onTrack({ url: value.trim() }, from);
     } else {
-      const r = results[index];
       if (!r) return;
       const existing = tracked.get(productKey(r));
       if (existing) onOpen(existing);
       else onTrack({ url: r.url, title: r.title, imageUrl: r.imageUrl }, from);
     }
-    setValue("");
-    setTerm("");
-    setOpen(false);
+    reset();
+  };
+
+  const chooseSize = (r: SearchResult, v: NonNullable<SearchResult["variants"]>[number], from: DOMRect) => {
+    const key = sizeKey(v.url);
+    const existing = key ? tracked.get(key) : undefined;
+    if (existing) onOpen(existing);
+    else onTrack({ url: v.url, title: r.title, imageUrl: r.imageUrl, variant: v.label }, from);
+    reset();
   };
 
   const optionId = (i: number) => `${id}-opt-${i}`;
@@ -176,11 +201,12 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
             } else if (e.key === "ArrowUp" && count) {
               e.preventDefault();
               setActive((a) => (a - 1 + count) % count);
-            } else if (e.key === "Enter" && showPanel && count) {
+            } else if (e.key === "Enter" && showPanel && count && !sizing) {
               e.preventDefault();
               choose(active);
             } else if (e.key === "Escape") {
-              if (open) setOpen(false);
+              if (sizing) setSizing(null);
+              else if (open) setOpen(false);
               else setValue("");
             }
           }}
@@ -212,7 +238,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
           type="button"
           whileTap={pressTap}
           onClick={() => {
-            if (showPanel && count) choose(active);
+            if (showPanel && count && !sizing) choose(active);
             else {
               localInput.current?.focus();
               setOpen(true);
@@ -220,7 +246,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
           }}
           className="inline-flex h-12 shrink-0 items-center rounded-xl bg-accent px-5 text-[15px] font-medium text-on-accent transition-[background-color,translate] duration-[120ms] hover:bg-[color-mix(in_srgb,var(--c-accent)_86%,var(--c-ink))] hover:duration-150 pointer-fine:hover:-translate-y-px max-[420px]:px-4"
         >
-          {showPanel && count ? "Urmărește" : "Caută"}
+          {showPanel && count && !sizing ? "Urmărește" : "Caută"}
         </motion.button>
         )}
       </div>
@@ -242,6 +268,17 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                 : "absolute inset-x-0 top-full",
             )}
           >
+            {sizing ? (
+              <SizePicker
+                product={sizing}
+                tracked={tracked}
+                onBack={() => {
+                  setSizing(null);
+                  localInput.current?.focus();
+                }}
+                onChoose={(v, from) => chooseSize(sizing, v, from)}
+              />
+            ) : (
             <ul
               ref={listRef}
               id={`${id}-list`}
@@ -255,10 +292,15 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                     <Link2 size={18} aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-medium text-ink">Urmărește produsul din link</span>
-                    <span className="block text-[13px] text-ink-2">{STORE_NAME[link.store]}</span>
+                    <span className="block truncate text-[15px] font-medium text-ink">
+                      {preview.data?.title ?? "Urmărește produsul din link"}
+                    </span>
+                    <span className="block text-[13px] text-ink-2">
+                      {STORE_NAME[link.store]}
+                      {preview.data?.variants?.length ? ` · ${preview.data.variants.length} mărimi` : ""}
+                    </span>
                   </span>
-                  <Action tracked={tracked.has(productKey(link))} />
+                  <Action tracked={tracked.has(productKey(link))} sized={Boolean(preview.data?.variants?.length)} />
                 </Option>
               )}
 
@@ -278,6 +320,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                       </span>
                       <span className="mt-0.5 block text-[13px] text-ink-2">
                         {STORE_NAME[r.store]}
+                        {r.variants?.length ? ` · ${r.variants.length} mărimi` : ""}
                         {r.priceBani != null && (
                           <>
                             {" · "}
@@ -286,14 +329,14 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                         )}
                       </span>
                     </span>
-                    <Action tracked={tracked.has(productKey(r))} />
+                    <Action tracked={tracked.has(productKey(r))} sized={Boolean(r.variants?.length)} />
                   </Option>
                 ))}
 
               {!link && search.isFetching && results.length === 0 && (
                 <li className="flex items-center gap-2 px-3 py-4 text-[15px] text-ink-2" role="presentation">
                   <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-                  Căutăm în eMAG, Altex și Amazon
+                  Căutăm în eMAG, Altex, Amazon și About You
                 </li>
               )}
               {!link && !search.isFetching && search.isSuccess && results.length === 0 && (
@@ -307,6 +350,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                 </li>
               )}
             </ul>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -348,7 +392,110 @@ function Option({
   );
 }
 
-function Action({ tracked }: { tracked: boolean }) {
+/** Cheia produsului urmărit pentru linkul unei mărimi. */
+function sizeKey(url: string): string | null {
+  const parsed = parseProductUrl(url);
+  return parsed ? productKey(parsed) : null;
+}
+
+/**
+ * Pasul al doilea pentru un produs cu mărimi: alegi mărimea ta, iar alertele și stocul sunt ale ei.
+ * O mărime epuizată se poate alege: alerta „revine în stoc” e exact pentru ea.
+ */
+function SizePicker({
+  product,
+  tracked,
+  onBack,
+  onChoose,
+}: {
+  product: SearchResult;
+  tracked: Map<string, string>;
+  onBack: () => void;
+  onChoose: (v: NonNullable<SearchResult["variants"]>[number], from: DOMRect) => void;
+}) {
+  const first = useRef<HTMLButtonElement>(null);
+  const headingId = useId();
+  useEffect(() => first.current?.focus(), []);
+  const variants = product.variants ?? [];
+
+  return (
+    <div
+      role="group"
+      aria-labelledby={headingId}
+      className="p-4"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onBack();
+        }
+      }}
+    >
+      <div className="flex items-start gap-3">
+        <motion.button
+          type="button"
+          whileTap={pressTap}
+          onClick={onBack}
+          aria-label="Înapoi la rezultate"
+          className="-ml-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+        >
+          <ArrowLeft size={18} aria-hidden="true" />
+        </motion.button>
+        <div className="min-w-0 pt-1">
+          <p id={headingId} className="line-clamp-2 text-[15px] font-medium text-ink">
+            Ce mărime porți?
+          </p>
+          <p className="mt-0.5 line-clamp-1 text-[13px] text-ink-2">
+            {product.title} · {STORE_NAME[product.store]}
+            {product.priceBani != null && <> · {formatMoney(product.priceBani, product.currency)}</>}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-2">
+        {variants.map((v, i) => {
+          const key = sizeKey(v.url);
+          const isTracked = key ? tracked.has(key) : false;
+          return (
+            <motion.button
+              key={v.url}
+              ref={i === 0 ? first : undefined}
+              type="button"
+              whileTap={pressTap}
+              onClick={(e) => onChoose(v, e.currentTarget.getBoundingClientRect())}
+              aria-label={`Mărimea ${v.label}${v.inStock ? "" : ", epuizată"}${isTracked ? ", urmărită deja" : ""}`}
+              className={cn(
+                "flex min-h-14 flex-col items-center justify-center rounded-xl border px-2 py-1.5 transition-[border-color,background-color,translate] duration-150 pointer-fine:hover:-translate-y-px",
+                isTracked
+                  ? "border-link bg-surface-2"
+                  : "border-line-strong hover:border-link hover:bg-surface-2",
+              )}
+            >
+              <span className={cn("text-[16px] font-medium tabular-nums", v.inStock ? "text-ink" : "text-ink-2")}>{v.label}</span>
+              <span className="text-[12px] leading-4 text-ink-2">
+                {isTracked ? (
+                  <span className="inline-flex items-center gap-0.5">
+                    <Check size={12} aria-hidden="true" />
+                    urmărită
+                  </span>
+                ) : v.inStock ? (
+                  "în stoc"
+                ) : (
+                  "epuizată"
+                )}
+              </span>
+            </motion.button>
+          );
+        })}
+      </div>
+
+      <p className="mt-3 text-[13px] leading-5 text-ink-2">
+        Urmărim prețul și stocul mărimii alese. La o mărime epuizată te anunțăm când revine.
+      </p>
+    </div>
+  );
+}
+
+function Action({ tracked, sized = false }: { tracked: boolean; sized?: boolean }) {
   return tracked ? (
     <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-ink-2">
       <Check size={15} aria-hidden="true" />
@@ -357,7 +504,7 @@ function Action({ tracked }: { tracked: boolean }) {
   ) : (
     <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-link">
       <Plus size={15} aria-hidden="true" />
-      Urmărește
+      {sized ? "Alege mărimea" : "Urmărește"}
     </span>
   );
 }

@@ -52,7 +52,7 @@ function HomeHero({ heroIn, searchRef, children }: { heroIn: boolean; searchRef?
         animate="shown"
         className="mx-auto mt-5 max-w-[52ch] text-[17px] leading-7 text-ink/80"
       >
-        Caută produsul în eMAG, Altex și Amazon. Îi notăm prețul în fiecare zi, iar când apare o reducere o comparăm cu
+        Caută produsul în eMAG, Altex, Amazon și About You. Îi notăm prețul în fiecare zi, iar când apare o reducere o comparăm cu
         prețul din ultimele 30 și 90 de zile.
       </motion.p>
       <motion.div
@@ -139,7 +139,7 @@ function MemberHome() {
 
   const tracked = useMemo(() => new Map((products ?? []).map((p) => [productKey(p), p.id])), [products]);
 
-  const onTrack = ({ url, title, imageUrl }: SearchPick, from: DOMRect) => {
+  const onTrack = ({ url, title, imageUrl, variant }: SearchPick, from: DOMRect) => {
     const parsed = parseProductUrl(url);
     if (!parsed) return;
     const key = productKey(parsed);
@@ -147,7 +147,7 @@ function MemberHome() {
       setFlight({ key, from, to: null, store: parsed.store, label: title ?? titleFromUrl(url) ?? parsed.externalId });
     }
     addedThisSession.current.add(key);
-    add.mutate({ url, title, imageUrl }, {
+    add.mutate({ url, title, imageUrl, variant }, {
       onError: (e) => {
         setFlight(null);
         const id = e instanceof ApiError ? e.data?.existingId : undefined;

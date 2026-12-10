@@ -27,12 +27,13 @@ export function storeFromHost(raw: string): StoreCode | null {
   if (host === "emag.ro" || host.endsWith(".emag.ro")) return "emag";
   if (host === "altex.ro" || host.endsWith(".altex.ro")) return "altex";
   if (AMAZON_HOST.test(host)) return "amazon";
+  if (host === "aboutyou.ro" || host === "www.aboutyou.ro") return "aboutyou";
   return null;
 }
 
 /**
  * Extrage magazinul și ID-ul produsului dintr-un link lipit de utilizator.
- * eMAG: `/pd/<cod>/`, Altex: `/cpd/<cod>/`, Amazon: `/dp/<ASIN>`.
+ * eMAG: `/pd/<cod>/`, Altex: `/cpd/<cod>/`, Amazon: `/dp/<ASIN>`, About You: `/p/<marca>/<nume>-<cod>?vid=<mărime>`.
  */
 export function parseProductUrl(raw: string): ParsedProductUrl | null {
   const url = parse(raw);
@@ -58,6 +59,17 @@ export function parseProductUrl(raw: string): ParsedProductUrl | null {
     const slug = path.slice(0, m.index);
     const id = m[1]!.toUpperCase();
     return { store, externalId: id, canonicalUrl: `https://altex.ro${slug}/cpd/${id}/` };
+  }
+
+  if (store === "aboutyou") {
+    // `/p/<marca>/<nume>-<cod>`; `?vid=<cod>` alege mărimea, iar fiecare mărime se urmărește separat.
+    const m = path.match(/^\/p\/([a-z0-9-]+)\/([a-z0-9-]+-(\d{5,}))\/?$/i);
+    if (!m) return null;
+    const vid = url.searchParams.get("vid");
+    const base = `https://www.aboutyou.ro/p/${m[1]!.toLowerCase()}/${m[2]!.toLowerCase()}`;
+    return /^\d+$/.test(vid ?? "")
+      ? { store, externalId: `${m[3]}:${vid}`, canonicalUrl: `${base}?vid=${vid}` }
+      : { store, externalId: m[3]!, canonicalUrl: base };
   }
 
   const m = path.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})(\/|$)/i);
