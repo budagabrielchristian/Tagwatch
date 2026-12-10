@@ -224,10 +224,10 @@ function ProductView({ product: p }: { product: Product }) {
                 )}
               </>
             ) : pending ? (
-              <div
-                className="h-12 w-48 animate-pulse rounded bg-surface-2"
-                aria-label="Se citește prețul"
-              />
+              <div>
+                <div className="h-12 w-48 animate-pulse rounded bg-surface-2" aria-hidden="true" />
+                <p className="mt-2 text-[13px] text-ink-2">Citim prețul de pe {STORE_NAME[p.store]}, durează câteva secunde.</p>
+              </div>
             ) : gone ? (
               <div>
                 <p className="text-2xl font-semibold text-ink">Nu se mai vinde</p>

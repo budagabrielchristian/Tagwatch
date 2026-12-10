@@ -4,6 +4,7 @@ import {
   type AddProductInput,
   type ProductDetail,
   type ProductSummary,
+  type SearchResult,
   type UpsertWatchInput,
   type Watch,
 } from "@tagwatch/shared";
@@ -209,7 +210,44 @@ export function useTelegramAction() {
   });
 }
 
-/** Deschide pagina unui produs fără să-l urmărești (din catalog): serverul îl creează dacă trebuie și îi citește prețul. */
+/**
+ * Deschide pagina unui produs fără să-l urmărești (din catalog): serverul îl creează dacă trebuie și îi citește prețul.
+ * Pagina apare imediat cu ce știm din căutare (nume, poză); prețul se completează când îl citește serverul.
+ */
 export function useOpenProduct() {
-  return useMutation({ mutationFn: (input: { url: string; title?: string }) => api.openProduct(input) });
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (r: SearchResult) => api.openProduct({ url: r.url, title: r.title }),
+    onSuccess: ({ id }, r) => {
+      if (!qc.getQueryData(keys.product(id))) {
+        const now = new Date().toISOString();
+        qc.setQueryData<ProductDetail>(keys.product(id), {
+          id,
+          store: r.store,
+          externalId: r.externalId,
+          url: r.url,
+          title: r.title,
+          currency: r.currency,
+          priceBani: null,
+          listPriceBani: null,
+          previousPriceBani: null,
+          inStock: null,
+          min30Bani: null,
+          spark: [],
+          verdict: null,
+          watching: false,
+          scrape: "queued",
+          lastCheckedAt: null,
+          retryAt: null,
+          addedAt: now,
+          imageUrl: r.imageUrl,
+          variant: null,
+          history: [],
+          offers: [],
+          tracked: false,
+        });
+      }
+      void qc.invalidateQueries({ queryKey: keys.product(id), exact: true });
+    },
+  });
 }

@@ -499,7 +499,7 @@ function ResultCard({ r, sizes, query }: { r: SearchResult; sizes: string[]; que
     if (trackedId) return navigate(`/p/${trackedId}`);
     if (openProduct.isPending) return;
     openProduct.mutate(
-      { url: r.url, title: r.title },
+      r,
       { onSuccess: ({ id }) => navigate(`/p/${id}`), onError: (e) => toast.error(e.message) },
     );
   };

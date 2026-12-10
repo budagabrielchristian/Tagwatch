@@ -158,4 +158,47 @@ describe("PoliteFetcher", () => {
     const { fetcher } = harness({ "https://s.ro/robots.txt": () => html("") });
     expect((await fetcher.get("https://s.ro/disparut")).status).toBe(404);
   });
+
+  it("o cerere urgentă trece în fața celor obișnuite care așteaptă", async () => {
+    const { fetcher, log } = harness({
+      "https://s.ro/robots.txt": () => html(""),
+      "https://s.ro/x": () => html("x"),
+      "https://s.ro/y": () => html("y"),
+      "https://s.ro/z": () => html("z"),
+    });
+    await Promise.all([
+      fetcher.get("https://s.ro/x"),
+      fetcher.get("https://s.ro/y"),
+      fetcher.get("https://s.ro/z", { priority: "high" }),
+    ]);
+    expect(log.map((l) => l.url)).toEqual(["https://s.ro/robots.txt", "https://s.ro/x", "https://s.ro/z", "https://s.ro/y"]);
+  });
+
+  it("un sitemap lung nu ține pe loc paginile de produs, dar ritmul dintre cereri rămâne", async () => {
+    // Ceas real, cu o pauză scurtă: două așteptări simultane nu se pot simula cu ceasul fals.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const log: { url: string; at: number }[] = [];
+    const routes: Record<string, () => Response | Promise<Response>> = {
+      "https://s.ro/robots.txt": () => html(""),
+      "https://s.ro/sitemap.xml": () => gate.then(() => html("<urlset></urlset>")),
+      "https://s.ro/a": () => html("A"),
+      "https://s.ro/b": () => html("B"),
+    };
+    const fetcher = new PoliteFetcher({
+      minDelayMs: 60,
+      jitterMs: 0,
+      fetch: (async (input: string | URL | Request) => {
+        log.push({ url: String(input), at: Date.now() });
+        return routes[String(input)]!();
+      }) as typeof fetch,
+    });
+    const bulk = fetcher.get("https://s.ro/sitemap.xml", { lane: "bulk" });
+    const pages = await Promise.all([fetcher.get("https://s.ro/a"), fetcher.get("https://s.ro/b")]);
+    expect(pages.map((p) => p.html)).toEqual(["A", "B"]);
+    release();
+    expect((await bulk).status).toBe(200);
+    expect(log.map((l) => l.url)).toEqual(["https://s.ro/robots.txt", "https://s.ro/sitemap.xml", "https://s.ro/a", "https://s.ro/b"]);
+    for (let i = 1; i < log.length; i++) expect(log[i]!.at - log[i - 1]!.at).toBeGreaterThanOrEqual(55);
+  });
 });

@@ -1,4 +1,4 @@
-import { adapterFor, BlockedError, DisallowedError, PoliteFetcher, scrapeProduct, type ScrapedProduct } from "@tagwatch/scraper";
+import { adapterFor, BlockedError, DisallowedError, PoliteFetcher, scrapeProduct, type Priority, type ScrapedProduct } from "@tagwatch/scraper";
 import { addDays, STORE_DATA, type ProductVariant } from "@tagwatch/shared";
 import { and, asc, desc, eq, exists, gte, isNotNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./db/index.ts";
@@ -64,6 +64,11 @@ export class Worker {
   private running: Promise<void> | null = null;
   private again = false;
   private lastCleanup = 0;
+  /** Produsele citite acum (de trecere sau urgent): nu le citim de două ori în paralel. */
+  private readonly inFlight = new Set<string>();
+  /** Când a fost citit fiecare produs în afara trecerii (urgent), ca trecerea în curs să-l sară. */
+  private readonly readUrgently = new Map<string, number>();
+  private readonly urgent = new Set<Promise<void>>();
 
   constructor(
     private readonly db: Db,
@@ -87,11 +92,37 @@ export class Worker {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     await this.running;
+    await this.settle();
   }
 
-  /** Un produs nou sau o verificare cerută: nu mai așteptăm intervalul. */
-  kick() {
-    void this.tick();
+  /** Așteaptă citirile urgente pornite (pentru oprire și teste). */
+  async settle() {
+    while (this.urgent.size) await Promise.all([...this.urgent]);
+  }
+
+  /**
+   * Un produs nou, deschis sau o verificare cerută: cu `productId`, îl citim imediat, în fața celorlalte cereri la
+   * magazin, fără să așteptăm trecerea în curs (care poate dura minute). Fără ID, doar pornim o trecere.
+   */
+  kick(productId?: string) {
+    if (!productId) {
+      void this.tick();
+      return;
+    }
+    const job = this.readNow(productId)
+      .catch((e) => this.log(`worker: ${e instanceof Error ? e.message : String(e)}`))
+      .finally(() => this.urgent.delete(job));
+    this.urgent.add(job);
+  }
+
+  private async readNow(productId: string) {
+    if (this.inFlight.has(productId)) return;
+    const [p] = await this.db.select().from(products).where(eq(products.id, productId)).limit(1);
+    if (!p || p.demo || p.state === "fetching" || p.state === "blocked" || p.state === "gone") return;
+    // Rutele pun `nextCheckAt` pe „acum” când produsul trebuie citit; altfel are deja un preț recent.
+    if (p.nextCheckAt.getTime() > Math.max(this.now().getTime(), Date.now())) return;
+    await this.check(p, "high");
+    this.readUrgently.set(p.id, Date.now());
   }
 
   /** O trecere prin produsele scadente. Dacă e deja una în curs, mai face una după ea. */
@@ -135,6 +166,8 @@ export class Worker {
       )
       .orderBy(asc(products.nextCheckAt))
       .limit(200);
+    const passStart = Date.now();
+    for (const [id, at] of this.readUrgently) if (at < passStart - HOUR) this.readUrgently.delete(id);
     const byHost = new Map<string, ProductRow[]>();
     for (const p of due) {
       const host = new URL(p.url).host;
@@ -142,7 +175,11 @@ export class Worker {
     }
     await Promise.all(
       [...byHost.values()].map(async (list) => {
-        for (const p of list) await this.check(p);
+        for (const p of list) {
+          // Citit urgent cât timp trecerea aștepta la rând: are deja prețul de azi.
+          if ((this.readUrgently.get(p.id) ?? 0) >= passStart) continue;
+          await this.check(p);
+        }
       }),
     );
   }
@@ -155,10 +192,20 @@ export class Worker {
   }
 
   /** Citește un produs și salvează rezultatul. */
-  async check(p: ProductRow): Promise<void> {
+  async check(p: ProductRow, priority: Priority = "normal"): Promise<void> {
+    if (this.inFlight.has(p.id)) return;
+    this.inFlight.add(p.id);
+    try {
+      await this.checkOnce(p, priority);
+    } finally {
+      this.inFlight.delete(p.id);
+    }
+  }
+
+  private async checkOnce(p: ProductRow, priority: Priority): Promise<void> {
     await this.db.update(products).set({ state: "fetching" }).where(eq(products.id, p.id));
     const started = Date.now();
-    const outcome = await this.read(p.url);
+    const outcome = await this.read(p.url, priority);
     const result = await this.save(p, outcome);
     await this.db.insert(scrapeAttempts).values({
       productId: p.id,
@@ -170,10 +217,10 @@ export class Worker {
     });
   }
 
-  private async read(url: string): Promise<Outcome> {
+  private async read(url: string, priority: Priority): Promise<Outcome> {
     if (!adapterFor(url)) return { kind: "failed", reason: "magazin fără scraper încă", permanent: true };
     try {
-      const r = await scrapeProduct(this.fetcher, url);
+      const r = await scrapeProduct(this.fetcher, url, { priority });
       return r.ok ? { kind: "ok", scraped: r.product } : { kind: "gone" };
     } catch (e) {
       if (e instanceof BlockedError) return { kind: "blocked", until: new Date(e.until), reason: e.reason };

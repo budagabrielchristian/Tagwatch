@@ -68,7 +68,7 @@ async function markViewed(deps: AppDeps, p: ProductRow): Promise<ProductRow> {
     .set(readNow ? { viewedAt: now, nextCheckAt: now } : { viewedAt: now })
     .where(eq(products.id, p.id))
     .returning();
-  if (!p.demo) deps.worker.kick();
+  if (!p.demo) deps.worker.kick(p.id);
   return row ?? p;
 }
 
@@ -370,7 +370,7 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     if (product!.state === "queued" || (product!.lastCheckedAt?.getTime() ?? 0) < Date.now() - 12 * 60 * MINUTE) {
       [product] = await db.update(products).set({ nextCheckAt: new Date() }).where(eq(products.id, product!.id)).returning();
     }
-    deps.worker.kick();
+    deps.worker.kick(product!.id);
     const [summary] = await summaries(db, [{ product: product!, addedAt: link!.addedAt }], me.id);
     return reply.code(201).send(summary);
   });
@@ -385,7 +385,7 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     const recent = p.lastCheckedAt && Date.now() - p.lastCheckedAt.getTime() < MANUAL_REFRESH_GAP;
     if (!p.demo && p.state !== "blocked" && p.state !== "gone" && p.state !== "fetching" && !recent) {
       [p] = (await db.update(products).set({ state: "queued", nextCheckAt: new Date() }).where(eq(products.id, p.id)).returning()) as [ProductRow];
-      deps.worker.kick();
+      deps.worker.kick(p.id);
     }
     const [summary] = await summaries(db, [{ product: p, addedAt: row.addedAt }], me.id);
     return reply.code(202).send(summary);

@@ -1,3 +1,4 @@
+import { sizedImage } from "@tagwatch/shared";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
@@ -34,7 +35,8 @@ export function ProductPhoto({
   const own = src.startsWith("/");
   return (
     <img
-      src={own && large ? src.replace(/-640\.webp$/, "-1280.webp") : src}
+      // Pozele magazinelor: varianta micșorată, unde serverul lor o oferă (cardurile au sub 300 px).
+      src={own ? (large ? src.replace(/-640\.webp$/, "-1280.webp") : src) : sizedImage(src, large ? 1000 : 600)}
       srcSet={own && !large ? srcSetFor(src) : undefined}
       sizes={own && !large ? sizes : undefined}
       alt=""

@@ -10,13 +10,14 @@ import { f64 } from "./stores/f64.ts";
 import { mobexpert } from "./stores/mobexpert.ts";
 import { notino } from "./stores/notino.ts";
 import { ozone } from "./stores/ozone.ts";
+import type { Priority } from "./fetcher.ts";
 import { jsonLdImage } from "./jsonld.ts";
 import { metaContent } from "./stores/common.ts";
 import { ParseError, type ScrapedProduct, type StoreAdapter } from "./types.ts";
 
-export { BlockedError, DisallowedError, PoliteFetcher, DEFAULT_USER_AGENT } from "./fetcher.ts";
+export { BlockedError, DisallowedError, PoliteFetcher, DEFAULT_USER_AGENT, type Lane, type Priority } from "./fetcher.ts";
 export { parseRobots } from "./robots.ts";
-export { parseSitemap, parseSitemapEntries, type SitemapEntry } from "./sitemap.ts";
+export { parseSitemap, parseSitemapEntries, parseSitemapEntriesAsync, type SitemapEntry } from "./sitemap.ts";
 export { discoverProducts, STORE_ORIGIN } from "./discover.ts";
 export { parseRoPrice, parseDecimalPrice } from "./money.ts";
 export { jsonLdImage, jsonLdOffers, productFromJsonLd } from "./jsonld.ts";
@@ -44,10 +45,14 @@ export type ScrapeOutcome =
   | { ok: false; reason: "gone"; status: number };
 
 /** Verifică un produs: cere pagina (respectând regulile) și o citește. */
-export async function scrapeProduct(fetcher: PoliteFetcher, url: string): Promise<ScrapeOutcome> {
+export async function scrapeProduct(
+  fetcher: PoliteFetcher,
+  url: string,
+  opts: { priority?: Priority } = {},
+): Promise<ScrapeOutcome> {
   const match = adapterFor(url);
   if (!match) throw new Error(`Magazin nesuportat: ${url}`);
-  const page = await fetcher.get(url);
+  const page = await fetcher.get(url, { priority: opts.priority });
   if (page.status === 404 || page.status === 410) return { ok: false, reason: "gone", status: page.status };
   if (page.status >= 400) throw new ParseError(match.adapter.id, url, `răspuns ${page.status}`);
   const product = match.adapter.parse(page.html, url);

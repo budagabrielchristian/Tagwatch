@@ -57,10 +57,30 @@ export interface FetcherOptions {
   random?: () => number;
 }
 
+/**
+ * `page`: paginile de produs (o cerere odată, cele urgente primele). `bulk`: sitemap-urile, care pot dura minute
+ * întregi; au culoarul lor, ca să nu țină pe loc paginile. Pauza minimă dintre începuturile cererilor e aceeași
+ * pentru ambele, deci ritmul către magazin rămâne cel politicos.
+ */
+export type Lane = "page" | "bulk";
+
+/** `high`: un utilizator așteaptă pe pagină (produs deschis sau adăugat acum). */
+export type Priority = "high" | "normal";
+
+interface Job {
+  priority: Priority;
+  run: () => Promise<void>;
+}
+
+interface LaneState {
+  busy: boolean;
+  waiting: Job[];
+}
+
 interface HostState {
   nextAt: number;
   blockedUntil: number;
-  queue: Promise<unknown>;
+  lanes: Record<Lane, LaneState>;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -70,6 +90,7 @@ export class PoliteFetcher {
   private readonly o: Required<FetcherOptions>;
   private readonly hosts = new Map<string, HostState>();
   private readonly robots = new Map<string, { robots: Robots; expires: number }>();
+  private readonly robotsLoading = new Map<string, Promise<Robots>>();
 
   constructor(options: FetcherOptions = {}) {
     this.o = {
@@ -98,18 +119,43 @@ export class PoliteFetcher {
    * `partialBytes`: citește doar începutul (sitemap-urile mari au zeci de MB; ne ajung primele linkuri).
    * `timeoutMs`: limita pentru această cerere, în locul celei implicite (un sitemap mare durează mai mult decât o pagină).
    */
-  get(url: string, opts: { partialBytes?: number; timeoutMs?: number } = {}): Promise<FetchedPage> {
-    const host = new URL(url).host;
-    const state = this.state(host);
-    const run = state.queue.then(() => this.fetchFollowing(url, 0, opts.partialBytes, opts.timeoutMs));
-    state.queue = run.catch(() => undefined);
-    return run;
+  get(
+    url: string,
+    opts: { partialBytes?: number; timeoutMs?: number; lane?: Lane; priority?: Priority } = {},
+  ): Promise<FetchedPage> {
+    const lane = this.state(new URL(url).host).lanes[opts.lane ?? "page"];
+    return new Promise<FetchedPage>((resolve, reject) => {
+      const job: Job = {
+        priority: opts.priority ?? "normal",
+        run: () => this.fetchFollowing(url, 0, opts.partialBytes, opts.timeoutMs).then(resolve, reject),
+      };
+      // Cele urgente trec în fața celor obișnuite, dar nu una în fața alteia.
+      const at = job.priority === "high" ? lane.waiting.findIndex((j) => j.priority !== "high") : -1;
+      if (at >= 0) lane.waiting.splice(at, 0, job);
+      else lane.waiting.push(job);
+      this.pump(lane);
+    });
+  }
+
+  private pump(lane: LaneState) {
+    if (lane.busy) return;
+    const job = lane.waiting.shift();
+    if (!job) return;
+    lane.busy = true;
+    void job.run().finally(() => {
+      lane.busy = false;
+      this.pump(lane);
+    });
   }
 
   private state(host: string): HostState {
     let s = this.hosts.get(host);
     if (!s) {
-      s = { nextAt: 0, blockedUntil: 0, queue: Promise.resolve() };
+      s = {
+        nextAt: 0,
+        blockedUntil: 0,
+        lanes: { page: { busy: false, waiting: [] }, bulk: { busy: false, waiting: [] } },
+      };
       this.hosts.set(host, s);
     }
     return s;
@@ -150,10 +196,16 @@ export class PoliteFetcher {
     if (state.blockedUntil > this.o.now()) {
       throw new BlockedError(host, "pauză după o blocare", state.blockedUntil);
     }
-    const wait = state.nextAt - this.o.now();
-    if (wait > 0) await this.o.sleep(wait);
-
     const delay = Math.max(this.o.minDelayMs, (robots.crawlDelay ?? 0) * 1000);
+    // Rezervăm locul înainte de așteptare: două culoare nu pornesc niciodată mai des de o dată la `delay`.
+    const startAt = Math.max(this.o.now(), state.nextAt);
+    state.nextAt = startAt + delay;
+    const wait = startAt - this.o.now();
+    if (wait > 0) await this.o.sleep(wait);
+    if (state.blockedUntil > this.o.now()) {
+      throw new BlockedError(host, "pauză după o blocare", state.blockedUntil);
+    }
+
     try {
       return await this.o.fetch(url, {
         redirect: "manual",
@@ -165,7 +217,7 @@ export class PoliteFetcher {
         },
       });
     } finally {
-      state.nextAt = this.o.now() + delay + Math.floor(this.o.random() * this.o.jitterMs);
+      state.nextAt = Math.max(state.nextAt, this.o.now() + delay + Math.floor(this.o.random() * this.o.jitterMs));
     }
   }
 
@@ -202,10 +254,19 @@ export class PoliteFetcher {
     return new TextDecoder("utf-8").decode(buf);
   }
 
-  private async robotsFor(origin: string): Promise<Robots> {
+  private robotsFor(origin: string): Promise<Robots> {
     const cached = this.robots.get(origin);
-    if (cached && cached.expires > this.o.now()) return cached.robots;
+    if (cached && cached.expires > this.o.now()) return Promise.resolve(cached.robots);
+    // Două culoare care încep în același timp citesc robots.txt o singură dată.
+    let loading = this.robotsLoading.get(origin);
+    if (!loading) {
+      loading = this.loadRobots(origin).finally(() => this.robotsLoading.delete(origin));
+      this.robotsLoading.set(origin, loading);
+    }
+    return loading;
+  }
 
+  private async loadRobots(origin: string): Promise<Robots> {
     let robots: Robots;
     try {
       // RFC 9309: robots.txt poate redirecționa (de ex. www → fără www); urmăm cel mult 5 pași.

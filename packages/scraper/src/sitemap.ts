@@ -50,3 +50,26 @@ export function parseSitemapEntries(xml: string): { sitemaps: string[]; entries:
   }
   return { sitemaps: [], entries };
 }
+
+const yieldToLoop = () => new Promise<void>((r) => setImmediate(r));
+
+/**
+ * Ca `parseSitemapEntries`, dar pentru fișierele mari (zeci de MB): citește intrările una câte una și face pauză la
+ * fiecare câteva sute, ca serverul să răspundă între timp la alte cereri. Rezultatul e același.
+ */
+export async function parseSitemapEntriesAsync(xml: string, every = 500): Promise<{ sitemaps: string[]; entries: SitemapEntry[] }> {
+  if (!/<urlset[\s>]/.test(xml.slice(0, 5000))) return parseSitemapEntries(xml);
+  const entries: SitemapEntry[] = [];
+  let pos = 0;
+  for (;;) {
+    const start = xml.indexOf("<url>", pos);
+    if (start < 0) break;
+    const end = xml.indexOf("</url>", start);
+    if (end < 0) break;
+    const one = parseSitemapEntries(`<urlset>${xml.slice(start, end + 6)}</urlset>`).entries[0];
+    if (one) entries.push(one);
+    pos = end + 6;
+    if (entries.length % every === 0) await yieldToLoop();
+  }
+  return { sitemaps: [], entries };
+}

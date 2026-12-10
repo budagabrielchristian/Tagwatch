@@ -49,6 +49,7 @@ export async function makeApp(): Promise<TestApp> {
     clock,
     mail,
     close: async () => {
+      await worker.settle();
       await app.close();
       await database.close();
     },

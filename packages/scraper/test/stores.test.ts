@@ -155,6 +155,9 @@ describe("Elefant", () => {
 
   it("fără buton de cumpărare nu e în stoc; prețul vine din datele paginii", () => {
     expect(elefant.parse(ELEFANT_UNAVAILABLE, ELEFANT_URL)).toMatchObject({ priceBani: 12050, inStock: false });
+    // Alt tipar de nume, fără ID: prima poză mare de produs.
+    const other = ELEFANT.replace(/<img [^>]*>\n<img [^>]*>/, '<img src="https://media.elefant.ro/mnresize/1000/-/images/24/1287924/bad-romance_1_fullsize.jpg">');
+    expect(elefant.parse(other, ELEFANT_URL).imageUrl).toBe("https://media.elefant.ro/mnresize/1000/-/images/24/1287924/bad-romance_1_fullsize.jpg");
     // Poza principală e cea cu ID-ul produsului în nume, nu prima poză din pagină.
     expect(elefant.parse(ELEFANT, ELEFANT_URL).imageUrl).toBe(
       "https://media.elefant.ro/mnresize/1000/-/is/product-images/cartero/7ab346e8/f0e0/4432/9a6c/23512697b198/7ab346e8-f0e0-4432-9a6c-23512697b198_1.jpeg",

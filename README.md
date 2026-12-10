@@ -49,16 +49,13 @@ Setările API-ului sunt în [`apps/api/.env.example`](apps/api/.env.example). Cu
 
 ## Ce a rămas de făcut
 
-**Problemă cunoscută: pagina unui produs nou se încarcă greu (prețul și poza).** De ce:
+**Viteza paginilor (rezolvat pe 10 decembrie 2026).** Pagina unui produs nou se încărca greu din trei motive, acum reparate:
 
-- Prețul unui produs pe care nu l-a mai deschis nimeni se citește abia la deschidere, prin același `PoliteFetcher`, cu cel puțin 5 secunde între cereri la același magazin. Catalogul folosește aceeași coadă, așa că, cât se recitesc sitemap-urile (fișiere mari, până la 3 minute fiecare), citirea produsului așteaptă după ele.
-- Pozele vin direct de la magazin, la mărimea lor originală (1000–1200 px).
+- **Baza ocupată de catalog.** PGlite rulează în același fir cu serverul, la fel și citirea sitemap-urilor (fișiere de zeci de MB). Când se reîmprospătau opt magazine deodată, orice cerere aștepta 4–16 secunde. Acum magazinele se reindexează pe rând, sitemap-urile se citesc cu pauze între intrări, iar în bază se scriu doar rândurile noi sau schimbate, în loturi mici. În timpul unei reîmprospătări complete, o cerere obișnuită durează acum în jur de 60 ms (mediană; rar, câte un vârf de 2–3 s).
+- **Coada de citire.** Un produs deschis aștepta trecerea în curs a worker-ului (până la 200 de produse, câte unul la 5 s) și descărcarea sitemap-urilor. Acum e citit imediat (`worker.kick(id)`), cu prioritate, pe un culoar separat de sitemap-uri (`PoliteFetcher`: culoarele `page` și `bulk`). Ritmul către magazin rămâne același: cel puțin 5 s între două cereri. Prețul apare în 6–10 s.
+- **Pagina și pozele.** Pagina se deschide pe loc cu numele și poza din căutare, cu mesajul „Citim prețul de pe …”. Pozele se cer micșorate unde serverul magazinului permite (Mobexpert, Elefant, f64: de 3–6 ori mai mici). Carrefour (în jur de 200 KB pe poză) nu oferă asta în link.
 
-De făcut, în ordinea asta:
-
-1. **Citirea produselor înaintea sitemap-urilor:** catalogul să cedeze locul în coadă când așteaptă un produs deschis sau adăugat.
-2. **Poze mai mici:** cerem varianta redusă acolo unde magazinul o oferă în link (Shopify `&width=`, Elefant `mnresize/400`, VTEX).
-3. **Pagina deschisă imediat** cu ce știm din catalog (nume, poză) și prețul completat când sosește.
+Ce a rămas: vârfurile rare de 2–3 s în timpul reîmprospătării catalogului (probabil decodarea unui sitemap mare). Soluția de durată e Postgres separat (`DATABASE_URL`), cum e plănuit pentru găzduire.
 
 1. **Pagina „Ai uitat parola?”** în frontend (`/resetare-parola?token=…`) și linkul spre ea de la conectare. API-ul e gata.
 2. **Mai multe teste pentru API.** Worker-ul și colectarea au teste (`apps/api/test`); lipsesc cele pentru conturi, CSRF, resetarea parolei, doi utilizatori pe același produs și alerte.

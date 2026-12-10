@@ -54,6 +54,27 @@ describe("catalogul din sitemap-uri", () => {
     });
   });
 
+  it("la o nouă trecere rescrie doar rândurile noi sau schimbate", async () => {
+    await indexer.indexStore(forit);
+    const before = new Map((await rows("forit")).map((r) => [r.externalId, r.seenAt.getTime()]));
+    t.clock.t = new Date(t.clock.t.getTime() + 7 * 24 * 60 * 60_000);
+    t.pages.set(
+      "https://www.forit.ro/sitemap-products-1.xml",
+      xml(`<urlset>
+      <url><loc>https://www.forit.ro/casti-wireless-sony-wh1000-bp101</loc></url>
+      <url><loc>https://www.forit.ro/aspirator-vertical-dyson-v15s-bp102</loc></url>
+      <url><loc>https://www.forit.ro/casti-gaming-hyperx-cloud-bp103</loc></url>
+    </urlset>`),
+    );
+    expect(await indexer.indexStore(forit)).toBe(3);
+    const after = await rows("forit");
+    const seenAt = (id: string) => after.find((r) => r.externalId === id)!.seenAt.getTime();
+    expect(seenAt("101")).toBe(before.get("101"));
+    expect(seenAt("103")).toBe(before.get("103"));
+    expect(seenAt("102")).toBeGreaterThan(before.get("102")!);
+    expect(after.find((r) => r.externalId === "102")!.title).toBe("Aspirator vertical dyson v15s");
+  });
+
   it("ia numele din sitemap când linkul are doar un cod (Shopify)", async () => {
     t.pages.set("https://mobexpert.ro/robots.txt", { status: 200, body: "User-agent: *\nSitemap: https://mobexpert.ro/sitemap.xml" });
     t.pages.set(
@@ -132,17 +153,13 @@ describe("catalogul din sitemap-uri", () => {
     const opened = await c.post("/api/products/open", { url, title: "Casti gaming hyperx cloud" });
     expect(opened.status).toBe(200);
     const id = opened.body.id as string;
+    // Citit pe loc (urgent), fără să aștepte trecerea worker-ului, deși nu-l urmărește nimeni.
+    await t.worker.settle();
+    expect(await productRow(t, id)).toMatchObject({ state: "done", imageUrl: "https://cdn.forit.ro/p/103.jpg" });
     let page = await c.get(`/api/products/${id}`);
     expect(page.status).toBe(200);
-    expect(page.body).toMatchObject({ tracked: false, scrape: "queued", title: "Casti gaming hyperx cloud" });
     // Nu apare în lista ta.
     expect((await c.get("/api/products")).body).toEqual([]);
-
-    // Deschis de curând: worker-ul îl citește, deși nu-l urmărește nimeni.
-    t.clock.t = new Date(Date.now() + 1000);
-    await t.worker.tick();
-    expect(await productRow(t, id)).toMatchObject({ state: "done", imageUrl: "https://cdn.forit.ro/p/103.jpg" });
-    page = await c.get(`/api/products/${id}`);
     expect(page.body).toMatchObject({ tracked: false, priceBani: 103900, imageUrl: "https://cdn.forit.ro/p/103.jpg" });
 
     // A doua deschidere dă același produs.
