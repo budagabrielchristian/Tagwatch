@@ -17,6 +17,7 @@ import {
   useDeleteProduct,
   useProduct,
   useRefreshProduct,
+  useTelegram,
   useUpsertWatch,
   useWatches,
 } from "@/api/queries";
@@ -93,6 +94,7 @@ function ProductView({ product: p }: { product: Product }) {
   const del = useDeleteProduct();
   const upsert = useUpsertWatch();
   const { data: watches } = useWatches(!guest);
+  const { data: telegram } = useTelegram(!guest);
   const [range, setRange] = useState<Range>("90");
   const [table, setTable] = useState(false);
   const [ring, setRing] = useState(0);
@@ -119,7 +121,10 @@ function ProductView({ product: p }: { product: Product }) {
     );
     setRing((r) => r + 1);
     toast("Alerta e pornită.", {
-      description: "Primești un mesaj când se îndeplinește condiția.",
+      description:
+        telegram && !telegram.available
+          ? "Alerta e salvată. Trimiterea mesajelor pornește în curând."
+          : "Primești un mesaj când se îndeplinește condiția.",
     });
   };
 
@@ -330,8 +335,9 @@ function ProductView({ product: p }: { product: Product }) {
             </div>
             {p.history.length < 2 ? (
               <p className="py-12 text-center text-sm text-ink-2">
-                Avem un singur preț până acum. Graficul apare după a doua
-                verificare.
+                {p.history.length === 0
+                  ? "Nu există date: n-am citit încă niciun preț pentru produsul ăsta."
+                  : "Avem un singur preț până acum. Graficul apare după a doua verificare."}
               </p>
             ) : (
               <AnimatePresence mode="wait" initial={false}>

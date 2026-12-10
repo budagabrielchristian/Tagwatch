@@ -193,6 +193,8 @@ export const TelegramChannel = z.object({
   linked: z.boolean(),
   /** Codul de legare pe care utilizatorul îl trimite botului. */
   code: z.string().nullable(),
+  /** false: botul nu e pornit încă pe server; alertele se salvează, dar nu pleacă pe Telegram. */
+  available: z.boolean().default(true),
 });
 export type TelegramChannel = z.infer<typeof TelegramChannel>;
 

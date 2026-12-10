@@ -1,6 +1,6 @@
 import type { ProductVariant, ScrapeState, StoreCode, UserSettings, WatchRule } from "@tagwatch/shared";
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, real, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -64,8 +64,18 @@ export const products = pgTable(
     /** Când îl citim din nou: zilnic, sau peste 30 de minute după o blocare. */
     nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull().defaultNow(),
     lastError: text("last_error"),
+    /** Eșecuri la rând (pagină necitibilă, robots.txt): pauza crește 1h → 4h → 24h. */
+    failures: integer("failures").notNull().default(0),
+    /** Răspunsuri 404/410 la rând; abia la al treilea produsul devine „nu se mai vinde”. */
+    misses: integer("misses").notNull().default(0),
+    /** Un preț nou care diferă cu peste 60% de ultimul: îl salvăm doar dacă îl vedem din nou peste 15 minute. */
+    suspectPriceBani: integer("suspect_price_bani"),
+    /** Adăugat de colectare (fără utilizator), ca să strângem istoric înainte de reduceri. */
+    collect: boolean("collect").notNull().default(false),
     /** Vizibil și fără cont, în vitrina paginii principale. */
     showcase: boolean("showcase").notNull().default(false),
+    /** Doar la produsele demo (poze proprii, din apps/web/public/demo). Pozele magazinelor nu le păstrăm. */
+    imageUrl: text("image_url"),
     /** Produs demonstrativ, cu link inventat: scraper-ul nu-l citește niciodată. */
     demo: boolean("demo").notNull().default(false),
     createdAt: createdAt(),
@@ -120,4 +130,21 @@ export const watches = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("watches_user_product").on(t.userId, t.productId)],
+);
+
+/** Fiecare încercare de citire, pentru sănătatea magazinelor. Păstrăm 30 de zile. */
+export const scrapeAttempts = pgTable(
+  "scrape_attempts",
+  {
+    id: serial("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    store: text("store").$type<StoreCode>().notNull(),
+    outcome: text("outcome").$type<"ok" | "suspect" | "blocked" | "failed" | "gone">().notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    error: text("error"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("scrape_attempts_store_at").on(t.store, t.at)],
 );

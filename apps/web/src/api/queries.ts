@@ -24,7 +24,7 @@ export function useProducts() {
   return useQuery({
     queryKey: keys.products,
     queryFn: api.listProducts,
-    refetchInterval: (q) => (q.state.data?.some(isPending) ? 600 : false),
+    refetchInterval: (q) => (q.state.data?.some(isPending) ? 1500 : false),
   });
 }
 
@@ -32,7 +32,7 @@ export function useProduct(id: string) {
   return useQuery({
     queryKey: keys.product(id),
     queryFn: () => api.getProduct(id),
-    refetchInterval: (q) => (q.state.data && isPending(q.state.data) ? 600 : false),
+    refetchInterval: (q) => (q.state.data && isPending(q.state.data) ? 1500 : false),
   });
 }
 
@@ -197,8 +197,8 @@ export function useDeleteWatch() {
   });
 }
 
-export function useTelegram() {
-  return useQuery({ queryKey: keys.telegram, queryFn: api.telegram });
+export function useTelegram(enabled = true) {
+  return useQuery({ queryKey: keys.telegram, queryFn: api.telegram, enabled });
 }
 
 export function useTelegramAction() {

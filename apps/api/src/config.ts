@@ -12,6 +12,8 @@ export interface Config {
   demoAccount: boolean;
   /** Scraper-ul rulează în același proces. Oprit în teste. */
   worker: boolean;
+  /** Tokenul pentru rutele de admin (colectarea). Fără el, rutele sunt oprite. */
+  adminToken: string | undefined;
 }
 
 const flag = (v: string | undefined, fallback: boolean) => (v == null || v === "" ? fallback : v === "1" || v === "true");
@@ -19,12 +21,14 @@ const flag = (v: string | undefined, fallback: boolean) => (v == null || v === "
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const production = env.NODE_ENV === "production";
   return {
-    port: Number(env.PORT ?? 3000),
+    // `API_PORT`, nu `PORT`: uneltele care pornesc frontendul setează `PORT` pentru tot procesul.
+    port: Number(env.API_PORT ?? 3000),
     databaseUrl: env.DATABASE_URL || undefined,
     dataDir: env.DATA_DIR ?? "data/pglite",
     appUrl: env.APP_URL ?? "http://localhost:5173",
     secureCookies: flag(env.SECURE_COOKIES, production),
     demoAccount: flag(env.DEMO_ACCOUNT, !production),
     worker: flag(env.WORKER, true),
+    adminToken: env.ADMIN_TOKEN || undefined,
   };
 }

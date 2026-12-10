@@ -1,29 +1,42 @@
 import { adapterFor, BlockedError, DisallowedError, PoliteFetcher, scrapeProduct, type ScrapedProduct } from "@tagwatch/scraper";
-import { STORE_DATA, type ProductVariant } from "@tagwatch/shared";
-import { and, asc, eq, exists, lte, ne, or, sql } from "drizzle-orm";
+import { addDays, STORE_DATA, type ProductVariant } from "@tagwatch/shared";
+import { and, asc, desc, eq, exists, gte, isNotNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./db/index.ts";
-import { pricePoints, products, userProducts } from "./db/schema.ts";
+import { pricePoints, products, scrapeAttempts, userProducts } from "./db/schema.ts";
 import { formatVariant, type ProductRow } from "./products.ts";
 import { DAY, HOUR, MINUTE, todayRo } from "./time.ts";
 
 /** Cât așteptăm după fiecare rezultat până la următoarea citire. */
 export const RECHECK = {
-  /** Citire reușită: o dată pe zi, cu până la o oră în plus, ca să nu lovim toate magazinele odată. */
+  /** Citire reușită, produs liniștit: o dată pe zi. */
   ok: DAY,
-  jitter: HOUR,
+  /** Produs urmărit de mulți sau cu prețul mișcat în ultima săptămână: de 4 ori pe zi. */
+  busy: 6 * HOUR,
+  /** Câți utilizatori fac un produs „urmărit de mulți”. */
+  busyWatchers: 3,
+  /** Până la 10% în plus, ca să nu lovim toate magazinele în același minut. */
+  jitter: 0.1,
   /** Magazinul nu răspunde și nu a dat `Retry-After`: aceeași pauză ca a fetcher-ului. */
   blocked: 30 * MINUTE,
-  /** Pagina nu s-a putut citi (poate s-a schimbat structura): mai încercăm de câteva ori pe zi. */
-  failed: 6 * HOUR,
+  /** Pagina nu s-a putut citi: pauza crește cu fiecare eșec la rând. */
+  failed: [HOUR, 4 * HOUR, DAY],
+  /** 404 la rând: abia al treilea înseamnă „nu se mai vinde”; până atunci reîncercăm. */
+  missesForGone: 3,
+  missed: [HOUR, 4 * HOUR],
   /** Scos de pe site sau interzis de robots.txt: ne uităm o dată pe săptămână dacă s-a schimbat ceva. */
   gone: 7 * DAY,
+  /** Un preț care sare cu mai mult de atât față de ultimul e verificat din nou înainte de a-l salva. */
+  suspectJump: 0.6,
+  suspect: 15 * MINUTE,
+  /** Cât păstrăm jurnalul încercărilor. */
+  keepAttempts: 30 * DAY,
 };
 
 type Outcome =
   | { kind: "ok"; scraped: ScrapedProduct }
   | { kind: "gone" }
   | { kind: "blocked"; until: Date; reason: string }
-  | { kind: "failed"; reason: string };
+  | { kind: "failed"; reason: string; permanent: boolean };
 
 export interface WorkerOptions {
   fetcher?: PoliteFetcher;
@@ -47,6 +60,7 @@ export class Worker {
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<void> | null = null;
   private again = false;
+  private lastCleanup = 0;
 
   constructor(
     private readonly db: Db,
@@ -97,7 +111,8 @@ export class Worker {
 
   private async pass() {
     const now = this.now();
-    // Doar produsele pe care le urmărește cineva (sau cele din vitrină); cele scoase de pe site, mai rar.
+    await this.cleanup(now);
+    // Doar produsele pe care le urmărește cineva, cele din vitrină sau din colectare.
     const due = await this.db
       .select()
       .from(products)
@@ -108,93 +123,149 @@ export class Worker {
           eq(products.demo, false),
           or(
             eq(products.showcase, true),
+            eq(products.collect, true),
             exists(this.db.select({ one: sql`1` }).from(userProducts).where(eq(userProducts.productId, products.id))),
           ),
         ),
       )
       .orderBy(asc(products.nextCheckAt))
-      .limit(100);
+      .limit(200);
     const byHost = new Map<string, ProductRow[]>();
     for (const p of due) {
       const host = new URL(p.url).host;
       byHost.set(host, [...(byHost.get(host) ?? []), p]);
     }
-    await Promise.all([...byHost.values()].map(async (list) => {
-      for (const p of list) await this.check(p);
-    }));
+    await Promise.all(
+      [...byHost.values()].map(async (list) => {
+        for (const p of list) await this.check(p);
+      }),
+    );
+  }
+
+  /** O dată pe oră: jurnalul încercărilor mai vechi de 30 de zile pleacă. */
+  private async cleanup(now: Date) {
+    if (now.getTime() - this.lastCleanup < HOUR) return;
+    this.lastCleanup = now.getTime();
+    await this.db.delete(scrapeAttempts).where(lt(scrapeAttempts.at, new Date(now.getTime() - RECHECK.keepAttempts)));
   }
 
   /** Citește un produs și salvează rezultatul. */
   async check(p: ProductRow): Promise<void> {
     await this.db.update(products).set({ state: "fetching" }).where(eq(products.id, p.id));
+    const started = Date.now();
     const outcome = await this.read(p.url);
-    await this.save(p, outcome);
+    const result = await this.save(p, outcome);
+    await this.db.insert(scrapeAttempts).values({
+      productId: p.id,
+      store: p.store,
+      outcome: result,
+      durationMs: Date.now() - started,
+      error: outcome.kind === "blocked" || outcome.kind === "failed" ? outcome.reason.slice(0, 300) : null,
+      at: this.now(),
+    });
   }
 
   private async read(url: string): Promise<Outcome> {
-    if (!adapterFor(url)) return { kind: "failed", reason: "magazin fără scraper încă" };
+    if (!adapterFor(url)) return { kind: "failed", reason: "magazin fără scraper încă", permanent: true };
     try {
       const r = await scrapeProduct(this.fetcher, url);
       return r.ok ? { kind: "ok", scraped: r.product } : { kind: "gone" };
     } catch (e) {
       if (e instanceof BlockedError) return { kind: "blocked", until: new Date(e.until), reason: e.reason };
-      if (e instanceof DisallowedError) return { kind: "failed", reason: "robots.txt nu permite pagina" };
+      if (e instanceof DisallowedError) return { kind: "failed", reason: "robots.txt nu permite pagina", permanent: true };
       const msg = e instanceof Error ? e.message : String(e);
-      if (e instanceof Error && e.name === "ParseError") return { kind: "failed", reason: msg };
+      if (e instanceof Error && e.name === "ParseError") return { kind: "failed", reason: msg, permanent: false };
       // Timeout, conexiune refuzată: pentru utilizator e tot „magazinul nu răspunde”.
       return { kind: "blocked", until: new Date(this.now().getTime() + RECHECK.blocked), reason: msg };
     }
   }
 
-  private async save(p: ProductRow, o: Outcome) {
+  private async save(p: ProductRow, o: Outcome): Promise<typeof scrapeAttempts.$inferInsert.outcome> {
     const now = this.now();
     const later = (ms: number) => new Date(now.getTime() + ms);
+    const set = (values: Partial<typeof products.$inferInsert>) => this.db.update(products).set(values).where(eq(products.id, p.id));
+
     if (o.kind === "blocked") {
       this.log(`blocat: ${p.url} (${o.reason}); reîncercăm la ${o.until.toISOString()}`);
-      await this.db.update(products).set({ state: "blocked", nextCheckAt: o.until, lastError: o.reason }).where(eq(products.id, p.id));
-      return;
+      await set({ state: "blocked", nextCheckAt: o.until, lastError: o.reason });
+      return "blocked";
     }
     if (o.kind === "failed") {
-      this.log(`nu s-a putut citi: ${p.url} (${o.reason})`);
-      const robots = o.reason.startsWith("robots") || o.reason.startsWith("magazin fără");
-      await this.db
-        .update(products)
-        .set({ state: "failed", lastCheckedAt: now, nextCheckAt: later(robots ? RECHECK.gone : RECHECK.failed), lastError: o.reason })
-        .where(eq(products.id, p.id));
-      return;
+      const failures = p.failures + 1;
+      const wait = o.permanent ? RECHECK.gone : RECHECK.failed[Math.min(failures, RECHECK.failed.length) - 1]!;
+      this.log(`nu s-a putut citi (${failures} la rând): ${p.url} (${o.reason})`);
+      await set({ state: "failed", failures, lastCheckedAt: now, nextCheckAt: later(wait), lastError: o.reason });
+      return "failed";
     }
     if (o.kind === "gone") {
-      await this.db
-        .update(products)
-        .set({ state: "gone", lastCheckedAt: now, nextCheckAt: later(RECHECK.gone), lastError: null })
-        .where(eq(products.id, p.id));
-      return;
+      const misses = p.misses + 1;
+      // Un link care n-a mers niciodată nu are o stare de păstrat: îl arătăm direct ca scos de pe site.
+      if (misses >= RECHECK.missesForGone || !p.lastCheckedAt) {
+        await set({ state: "gone", misses, lastCheckedAt: now, nextCheckAt: later(RECHECK.gone), lastError: null });
+      } else {
+        // Un 404 izolat poate fi o eroare a magazinului: produsul își păstrează starea până la confirmare.
+        await set({ state: p.state === "fetching" ? "queued" : p.state, misses, nextCheckAt: later(RECHECK.missed[misses - 1]!), lastError: "404" });
+      }
+      return "gone";
     }
 
     const s = o.scraped;
-    const day = todayRo(now);
     const sold = s.inStock !== false;
+    const price = sold ? s.priceBani : null;
+
+    // Un salt mare de preț e mai des o eroare de citire decât o reducere: îl confirmăm înainte de a-l salva.
+    if (price != null && p.suspectPriceBani !== price) {
+      const [last] = await this.db
+        .select({ priceBani: pricePoints.priceBani })
+        .from(pricePoints)
+        .where(and(eq(pricePoints.productId, p.id), isNotNull(pricePoints.priceBani)))
+        .orderBy(desc(pricePoints.day))
+        .limit(1);
+      const previous = last?.priceBani;
+      if (previous && Math.abs(price - previous) / previous > RECHECK.suspectJump) {
+        this.log(`preț suspect: ${p.url} (${previous} → ${price}); verificăm din nou peste 15 minute`);
+        await set({ state: p.state === "fetching" ? "done" : p.state, suspectPriceBani: price, nextCheckAt: later(RECHECK.suspect) });
+        return "suspect";
+      }
+    }
+
     const point = {
-      priceBani: sold ? s.priceBani : null,
+      priceBani: price,
       listPriceBani: sold && STORE_DATA[p.store].listPrice && s.listPriceBani != null && s.listPriceBani > s.priceBani ? s.listPriceBani : null,
       inStock: s.inStock,
     };
-    const variants: ProductVariant[] = s.variants.map((v) => ({ label: v.label, url: v.url ?? p.url, priceBani: v.priceBani, inStock: v.inStock }));
     await this.db
       .insert(pricePoints)
-      .values({ productId: p.id, day, ...point })
+      .values({ productId: p.id, day: todayRo(now), ...point })
       .onConflictDoUpdate({ target: [pricePoints.productId, pricePoints.day], set: point });
-    await this.db
-      .update(products)
-      .set({
-        title: s.title || p.title,
-        variant: p.variant ?? formatVariant(s.variant),
-        variants: variants.length > 1 ? variants : null,
-        state: "done",
-        lastCheckedAt: now,
-        nextCheckAt: later(RECHECK.ok + Math.floor(this.random() * RECHECK.jitter)),
-        lastError: null,
-      })
-      .where(eq(products.id, p.id));
+    const variants: ProductVariant[] = s.variants.map((v) => ({ label: v.label, url: v.url ?? p.url, priceBani: v.priceBani, inStock: v.inStock }));
+    const interval = (await this.isBusy(p, now)) ? RECHECK.busy : RECHECK.ok;
+    await set({
+      title: s.title || p.title,
+      variant: p.variant ?? formatVariant(s.variant),
+      variants: variants.length > 1 ? variants : null,
+      state: "done",
+      failures: 0,
+      misses: 0,
+      suspectPriceBani: null,
+      lastCheckedAt: now,
+      nextCheckAt: later(interval + Math.floor(this.random() * interval * RECHECK.jitter)),
+      lastError: null,
+    });
+    return "ok";
+  }
+
+  /** Urmărit de mulți sau cu prețul schimbat în ultima săptămână: îl citim mai des. */
+  private async isBusy(p: ProductRow, now: Date): Promise<boolean> {
+    const [watchers] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(userProducts)
+      .where(eq(userProducts.productId, p.id));
+    if ((watchers?.n ?? 0) >= RECHECK.busyWatchers) return true;
+    const [prices] = await this.db
+      .select({ n: sql<number>`count(distinct ${pricePoints.priceBani})::int` })
+      .from(pricePoints)
+      .where(and(eq(pricePoints.productId, p.id), gte(pricePoints.day, addDays(todayRo(now), -7)), isNotNull(pricePoints.priceBani)));
+    return (prices?.n ?? 0) > 1;
   }
 }

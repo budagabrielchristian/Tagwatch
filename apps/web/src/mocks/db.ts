@@ -44,7 +44,7 @@ interface Persisted {
   added: StoredProduct[];
   removed: string[];
   watches: Watch[];
-  telegram: TelegramChannel;
+  telegram: Omit<TelegramChannel, "available">;
 }
 
 const KEY = "tagwatch:mock-db:v1";
@@ -438,24 +438,24 @@ export const db = {
   },
 
   telegram(): TelegramChannel {
-    return state.telegram;
+    return { ...state.telegram, available: true };
   },
 
   telegramLink(): TelegramChannel {
     state.telegram = { linked: false, code: `TW-${Math.floor(1000 + Math.random() * 9000)}` };
     save();
-    return state.telegram;
+    return { ...state.telegram, available: true };
   },
 
   telegramConfirm(): TelegramChannel {
     if (state.telegram.code) state.telegram = { linked: true, code: null };
     save();
-    return state.telegram;
+    return { ...state.telegram, available: true };
   },
 
   telegramUnlink(): TelegramChannel {
     state.telegram = { linked: false, code: null };
     save();
-    return state.telegram;
+    return { ...state.telegram, available: true };
   },
 };

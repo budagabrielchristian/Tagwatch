@@ -64,8 +64,8 @@ export function summarize(p: ProductRow, points: PointRow[], watching: boolean, 
     lastCheckedAt: p.lastCheckedAt?.toISOString() ?? null,
     retryAt: p.state === "blocked" ? p.nextCheckAt.toISOString() : null,
     addedAt: addedAt.toISOString(),
-    // Nu păstrăm pozele magazinelor (docs/surse-scraping.md); cardul arată numele magazinului.
-    imageUrl: null,
+    // Nu păstrăm pozele magazinelor (docs/surse-scraping.md); cardul arată numele magazinului. Doar demo-urile au poză.
+    imageUrl: p.imageUrl,
     variant: p.variant,
   };
 }

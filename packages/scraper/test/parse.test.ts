@@ -118,4 +118,9 @@ describe("adapterFor și sitemap", () => {
       "https://s/p?a=1&b=2",
     ]);
   });
+
+  it("citește și sitemap-uri text, fără ultima linie tăiată la citirea parțială", () => {
+    expect(parseSitemap("https://s/p/a-1\nhttps://s/p/b-2\n").urls).toEqual(["https://s/p/a-1", "https://s/p/b-2"]);
+    expect(parseSitemap("https://s/p/a-1\nhttps://s/p/b-").urls).toEqual(["https://s/p/a-1"]);
+  });
 });

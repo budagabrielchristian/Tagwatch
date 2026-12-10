@@ -12,6 +12,7 @@ import { ParseError, type ScrapedProduct, type StoreAdapter } from "./types.ts";
 export { BlockedError, DisallowedError, PoliteFetcher, DEFAULT_USER_AGENT } from "./fetcher.ts";
 export { parseRobots } from "./robots.ts";
 export { parseSitemap } from "./sitemap.ts";
+export { discoverProducts, STORE_ORIGIN } from "./discover.ts";
 export { parseRoPrice, parseDecimalPrice } from "./money.ts";
 export { jsonLdOffers, productFromJsonLd } from "./jsonld.ts";
 export { ParseError } from "./types.ts";

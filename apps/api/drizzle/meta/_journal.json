@@ -8,6 +8,20 @@
       "when": 1796924106457,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796924386670,
+      "tag": "0001_demo_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796924919997,
+      "tag": "0002_scraper_robustness",
+      "breakpoints": true
     }
   ]
 }

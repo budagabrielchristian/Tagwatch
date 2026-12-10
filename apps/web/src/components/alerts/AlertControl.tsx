@@ -45,9 +45,12 @@ export function AlertControl({ product }: { product: Product }) {
     // Acțiune secundară + peak-end: clopoțelul sună, iar confirmarea închide momentul frumos.
     setRing((r) => r + 1);
     toast(confirmation(rule, product), {
-      description: telegram?.linked
-        ? "Primești mesajul pe Telegram."
-        : "Leagă Telegram din pagina Alerte ca să primești mesajele.",
+      description:
+        telegram && !telegram.available
+          ? "Alerta e salvată. Trimiterea mesajelor pornește în curând."
+          : telegram?.linked
+            ? "Primești mesajul pe Telegram."
+            : "Leagă Telegram din pagina Alerte ca să primești mesajele.",
     });
   };
 

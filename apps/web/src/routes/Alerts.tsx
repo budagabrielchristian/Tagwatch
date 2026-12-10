@@ -181,7 +181,12 @@ function TelegramCard() {
               exit={{ opacity: 0 }}
               transition={{ duration: dur.base, ease: ease.out }}
             >
-              {data?.linked ? (
+              {data && !data.available ? (
+                <p className="mt-1 text-base text-ink/80">
+                  Alertele pe Telegram vin în curând. Până atunci, alertele tale se salvează și pornesc singure când e
+                  gata.
+                </p>
+              ) : data?.linked ? (
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-base text-ink/80">
                     Conectat. Alertele vin ca mesaje de la bot.
@@ -196,9 +201,7 @@ function TelegramCard() {
               ) : data?.code ? (
                 <div className="mt-1 flex flex-col gap-3">
                   <p className="text-base text-ink/80">
-                    Trimite codul de mai jos botului Tagwatch pe Telegram. Botul
-                    pornește odată cu backend-ul; până atunci, legătura e
-                    simulată.
+                    Trimite codul de mai jos botului Tagwatch pe Telegram.
                   </p>
                   <code className="w-fit rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-base tracking-wider text-ink">
                     /start {data.code}

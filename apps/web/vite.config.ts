@@ -14,6 +14,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // API-ul real (apps/api) pe aceeași adresă cu frontendul, ca cookie-ul de sesiune să meargă fără CORS.
+    proxy: { "/api": { target: process.env.API_PROXY ?? "http://127.0.0.1:3000" } },
   },
   test: {
     environment: "jsdom",

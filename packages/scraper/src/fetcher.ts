@@ -93,11 +93,14 @@ export class PoliteFetcher {
     return this.hosts.get(host)?.blockedUntil ?? 0;
   }
 
-  /** Cere o pagină. Cererile la același magazin așteaptă una după alta. */
-  get(url: string): Promise<FetchedPage> {
+  /**
+   * Cere o pagină. Cererile la același magazin așteaptă una după alta.
+   * `partialBytes`: citește doar începutul (sitemap-urile mari au zeci de MB; ne ajung primele linkuri).
+   */
+  get(url: string, opts: { partialBytes?: number } = {}): Promise<FetchedPage> {
     const host = new URL(url).host;
     const state = this.state(host);
-    const run = state.queue.then(() => this.fetchFollowing(url, 0));
+    const run = state.queue.then(() => this.fetchFollowing(url, 0, opts.partialBytes));
     state.queue = run.catch(() => undefined);
     return run;
   }
@@ -111,7 +114,7 @@ export class PoliteFetcher {
     return s;
   }
 
-  private async fetchFollowing(url: string, hops: number): Promise<FetchedPage> {
+  private async fetchFollowing(url: string, hops: number, partialBytes?: number): Promise<FetchedPage> {
     const target = new URL(url);
     const robots = await this.robotsFor(target.origin);
     if (!robots.isAllowed(target.pathname + target.search)) throw new DisallowedError(url);
@@ -121,10 +124,10 @@ export class PoliteFetcher {
       if (hops >= 3) throw new Error(`Prea multe redirecționări de la ${url}`);
       const next = new URL(res.headers.get("location")!, target).href;
       await res.body?.cancel();
-      return this.fetchFollowing(next, hops + 1);
+      return this.fetchFollowing(next, hops + 1, partialBytes);
     }
 
-    const html = await this.readBody(res);
+    const html = partialBytes ? await this.readStart(res, partialBytes) : await this.readBody(res);
     const host = target.host;
 
     const reason = blockReason(res.status, html);
@@ -163,6 +166,28 @@ export class PoliteFetcher {
     } finally {
       state.nextAt = this.o.now() + delay + Math.floor(this.o.random() * this.o.jitterMs);
     }
+  }
+
+  /** Primii `limit` octeți ai răspunsului; restul nu se mai descarcă. */
+  private async readStart(res: Response, limit: number): Promise<string> {
+    if (!res.body) return "";
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (total < limit) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.length;
+    }
+    await reader.cancel().catch(() => {});
+    const buf = new Uint8Array(total);
+    let at = 0;
+    for (const c of chunks) {
+      buf.set(c, at);
+      at += c.length;
+    }
+    return new TextDecoder("utf-8").decode(buf);
   }
 
   private async readBody(res: Response): Promise<string> {

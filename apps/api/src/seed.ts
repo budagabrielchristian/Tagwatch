@@ -40,6 +40,7 @@ export async function seedDemo(db: Db, now = new Date()) {
       // Blocat: reîncercarea afișată e peste o jumătate de oră. Scraper-ul oricum nu citește produsele demo.
       nextCheckAt: new Date(now.getTime() + (s.state === "blocked" ? 30 * MINUTE : DAY)),
       showcase: SHOWCASE.includes(s.key),
+      imageUrl: s.noPhoto ? null : `/demo/${s.key}-640.webp`,
       demo: true,
       createdAt: new Date(now.getTime() - s.addedDaysAgo * DAY),
     } as const;

@@ -13,7 +13,7 @@ import {
   type UserStats,
   type Watch,
 } from "@tagwatch/shared";
-import { and, desc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser, type AppDeps } from "../app.ts";
@@ -21,6 +21,10 @@ import { products, userProducts, watches } from "../db/schema.ts";
 import { asSearchResult, detail, formatVariant, historyFor, summaries, type ProductRow } from "../products.ts";
 import { newId } from "../security.ts";
 import { MINUTE, todayRo } from "../time.ts";
+import { DEMO_USER_ID } from "./account.ts";
+
+/** Litere mici, fără diacritice (inclusiv ş/ţ cu sedilă). Aceeași transformare ca `translate` din căutare. */
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
 
 const STORE_NAME: Record<StoreCode, string> = {
   altex: "Altex",
@@ -144,8 +148,11 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
       .from(products)
       .where(
         and(
-          ...words.map((w) => ilike(products.title, `%${w.replace(/[%_\\]/g, "\\$&")}%`)),
+          // Fără diacritice și litere mari, ca „casti” să găsească „Căști”.
+          ...words.map((w) => sql`translate(lower(${products.title}), 'ăâîșşțţ', 'aaisstt') like ${`%${fold(w).replace(/[%_\\]/g, "\\$&")}%`}`),
           stores.length ? inArray(products.store, stores) : undefined,
+          // Produsele demo (linkuri inventate) le vede doar contul demo.
+          me.id === DEMO_USER_ID ? undefined : eq(products.demo, false),
           sql`${products.state} <> 'gone'`,
         ),
       )
@@ -322,7 +329,7 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
   /** Telegram vine într-o versiune următoare; deocamdată contul apare nelegat. */
   app.get("/channels/telegram", async (req, reply) => {
     if (!requireUser(req, reply)) return;
-    return { linked: false, code: null };
+    return { linked: false, code: null, available: false };
   });
   app.post("/channels/telegram/:action", async (req, reply) => {
     if (!requireUser(req, reply)) return;

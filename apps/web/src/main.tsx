@@ -3,9 +3,9 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./styles/theme.css";
 
-/** Până pornește backend-ul, API-ul e simulat în browser cu MSW. Cu VITE_API_URL setat, mock-urile se opresc. */
+/** `npm run dev:mock` (modul „mock”): API-ul e simulat în browser cu MSW, fără backend. Altfel, API-ul real. */
 async function enableMocks() {
-  if (import.meta.env.VITE_API_URL) return;
+  if (import.meta.env.MODE !== "mock") return;
   const { worker } = await import("./mocks/browser");
   await worker.start({ onUnhandledFrame: "bypass", quiet: true });
 }

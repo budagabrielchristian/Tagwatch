@@ -192,7 +192,8 @@ function Shell() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-[13px] text-ink-2 sm:px-6">
           <p>
-            Tagwatch urmărește prețurile din Altex, Amazon, Carrefour, Elefant, epantofi, Forit, JYSK, Notino și About You. Datele afișate acum sunt demonstrative.
+            Tagwatch urmărește prețurile din Altex, Amazon, Carrefour, Elefant, epantofi, Forit, JYSK, Notino și About You.
+            {import.meta.env.MODE === "mock" && " Datele afișate acum sunt demonstrative."}
             <span className="ml-2 hidden sm:inline">
               Scurtături: <kbd className="font-mono">N</kbd> produs nou, <kbd className="font-mono">/</kbd> caută.
             </span>

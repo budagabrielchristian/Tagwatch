@@ -5,6 +5,7 @@ import type { z } from "zod";
 import type { Config } from "./config.ts";
 import type { Db } from "./db/index.ts";
 import { accountRoutes } from "./routes/account.ts";
+import { adminRoutes } from "./routes/admin.ts";
 import { productRoutes } from "./routes/products.ts";
 import { currentUser, type UserRow } from "./session.ts";
 import type { Mailer } from "./mailer.ts";
@@ -90,5 +91,6 @@ export async function buildApp(deps: AppDeps) {
   app.get("/api/health", async () => ({ ok: true }));
   await app.register(accountRoutes(deps), { prefix: "/api" });
   await app.register(productRoutes(deps), { prefix: "/api" });
+  await app.register(adminRoutes(deps), { prefix: "/api" });
   return app;
 }

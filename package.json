@@ -7,13 +7,16 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev -w @tagwatch/web",
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @tagwatch/api\" \"node scripts/wait-api.mjs && npm run dev -w @tagwatch/web\"",
     "build": "npm run build -w @tagwatch/web",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "dev:api": "npm run dev -w @tagwatch/api"
+    "dev:api": "npm run dev -w @tagwatch/api",
+    "dev:web": "npm run dev -w @tagwatch/web",
+    "dev:mock": "npm run dev:mock -w @tagwatch/web"
   },
   "devDependencies": {
+    "concurrently": "^9.2.5",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
