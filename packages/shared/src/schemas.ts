@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Magazinele suportate. */
-export const StoreCode = z.enum(["emag", "altex", "amazon", "aboutyou"]);
+export const StoreCode = z.enum(["emag", "altex", "amazon", "aboutyou", "forit", "carrefour", "epantofi"]);
 export type StoreCode = z.infer<typeof StoreCode>;
 
 export const Currency = z.enum(["RON", "EUR"]);
@@ -78,8 +78,24 @@ export const ProductSummary = z.object({
 });
 export type ProductSummary = z.infer<typeof ProductSummary>;
 
+/** Același produs (și aceeași mărime) într-un magazin, găsit după codul de bare. */
+export const StoreOffer = z.object({
+  store: StoreCode,
+  url: z.string(),
+  /** null când nu e în stoc. */
+  priceBani: Bani.nullable(),
+  currency: Currency,
+  inStock: z.boolean(),
+  lastCheckedAt: z.string().nullable(),
+  /** Oferta magazinului în care utilizatorul a adăugat produsul. */
+  tracked: z.boolean(),
+});
+export type StoreOffer = z.infer<typeof StoreOffer>;
+
 export const ProductDetail = ProductSummary.extend({
   history: z.array(PricePoint),
+  /** Prețul de azi în fiecare magazin unde am găsit produsul, inclusiv cel urmărit. */
+  offers: z.array(StoreOffer),
 });
 export type ProductDetail = z.infer<typeof ProductDetail>;
 

@@ -105,7 +105,7 @@ export function catalogRead(store: StoreCode, externalId: string): { priceBani: 
 /** Cum scriem mărimea în aplicație: „mărimea 38”. */
 export const sizeLabel = (label: string) => `mărimea ${label}`;
 
-const STORE_WORDS: Record<StoreCode, string> = { emag: "emag", altex: "altex", amazon: "amazon", aboutyou: "about you aboutyou" };
+const STORE_WORDS: Record<StoreCode, string> = { emag: "emag", altex: "altex", amazon: "amazon", aboutyou: "about you aboutyou", forit: "forit", carrefour: "carrefour", epantofi: "epantofi" };
 
 /** Caută în catalog și în produsele deja urmărite. Toate cuvintele trebuie să apară în titlu sau în numele magazinului. */
 export function searchCatalog(q: string, tracked: ProductSummary[]): SearchResult[] {

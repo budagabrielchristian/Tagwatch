@@ -1,4 +1,4 @@
-import type { User, UserSettings } from "@tagwatch/shared";
+import { StoreCode, type User, type UserSettings } from "@tagwatch/shared";
 import { DEMO_USER_ID, dropUserData, switchUser } from "./db";
 
 /**
@@ -21,7 +21,7 @@ export const defaultSettings = (): UserSettings => ({
     weeklyDigest: false,
     quietHours: { enabled: true, from: "22:00", to: "08:00" },
   },
-  preferences: { stores: ["emag", "altex", "amazon", "aboutyou"], defaultMinDropPct: null },
+  preferences: { stores: [...StoreCode.options], defaultMinDropPct: null },
 });
 
 /** Contul demonstrativ: intră cu un clic din pagina de conectare, fără parolă cunoscută. */
@@ -40,10 +40,12 @@ function loadUsers(): StoredUser[] {
     const raw = localStorage.getItem(USERS_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as StoredUser[];
-      // About You a venit după: cine avea toate magazinele bifate îl primește bifat.
+      // Magazinele noi vin bifate pentru cine le avea bifate pe toate cele de dinainte.
       for (const u of saved) {
         const s = u.settings.preferences.stores;
-        if (s.length === 3 && !s.includes("aboutyou")) s.push("aboutyou");
+        if (["emag", "altex", "amazon"].every((x) => s.includes(x as StoreCode))) {
+          for (const x of StoreCode.options) if (!s.includes(x)) s.push(x);
+        }
       }
       return saved;
     }

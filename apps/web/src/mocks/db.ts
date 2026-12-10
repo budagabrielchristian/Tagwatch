@@ -8,6 +8,8 @@ import {
   type ProductDetail,
   type ProductSummary,
   type ScrapeState,
+  type StoreCode,
+  type StoreOffer,
   type TelegramChannel,
   type UpsertWatchInput,
   type UserStats,
@@ -154,6 +156,76 @@ function summarize(p: StoredProduct): ProductSummary {
   };
 }
 
+/**
+ * Celelalte magazine unde se vinde același fel de produs. Amazon e în euro, deci nu se compară cu lei.
+ * Până pornește backend-ul, ofertele lor sunt simulate, stabile pentru fiecare produs.
+ */
+const PEERS: Record<StoreCode, StoreCode[]> = {
+  emag: ["altex", "forit", "carrefour"],
+  altex: ["emag", "forit", "carrefour"],
+  forit: ["emag", "altex", "carrefour"],
+  carrefour: ["emag", "altex", "forit"],
+  aboutyou: ["epantofi"],
+  epantofi: ["aboutyou"],
+  amazon: [],
+};
+
+const DEMO_HOST: Record<StoreCode, string> = {
+  emag: "www.emag.ro",
+  altex: "altex.ro",
+  amazon: "www.amazon.de",
+  aboutyou: "www.aboutyou.ro",
+  forit: "www.forit.ro",
+  carrefour: "carrefour.ro",
+  epantofi: "epantofi.ro",
+};
+
+/** Un număr stabil din text, ca ofertele simulate să nu se schimbe la fiecare încărcare. */
+function hash(text: string): number {
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+function offersFor(p: StoredProduct, s: ProductSummary): StoreOffer[] {
+  const own: StoreOffer = {
+    store: p.store,
+    url: p.url,
+    priceBani: s.priceBani,
+    currency: p.currency,
+    inStock: s.inStock,
+    lastCheckedAt: p.lastCheckedAt,
+    tracked: true,
+  };
+  // Prețul de referință pentru celelalte magazine: prețul de azi sau, fără stoc, ultimul cunoscut.
+  const base =
+    s.priceBani ??
+    [...p.history].reverse().find((d) => d.priceBani != null)?.priceBani ??
+    catalogRead(p.store, p.externalId)?.priceBani ??
+    null;
+  if (base == null || p.scrape !== "done") return [own];
+
+  const others = PEERS[p.store].flatMap((store): StoreOffer[] => {
+    const h = hash(`${p.externalId}:${store}`);
+    if (h % 5 === 0) return []; // nu-l vinde
+    const inStock = h % 7 !== 0;
+    // Între −9% și +12% față de prețul urmărit, rotunjit ca un preț de raft: 3.089 lei, 249,99 lei.
+    const factor = 0.91 + ((h >>> 8) % 22) / 100;
+    const raw = base * factor;
+    const priceBani = raw >= 100000 ? Math.round(raw / 1000) * 1000 - 100 : Math.max(99, Math.round(raw / 100) * 100 - 1);
+    return [{
+      store,
+      url: `https://${DEMO_HOST[store]}/demo/${p.externalId.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      priceBani: inStock ? priceBani : null,
+      currency: p.currency,
+      inStock,
+      lastCheckedAt: new Date(Date.now() - (20 + (h % 300)) * 60e3).toISOString(),
+      tracked: false,
+    }];
+  });
+  return [own, ...others];
+}
+
 /** Produsele demonstrative pe care le vede oricine, și fără cont: câte unul din fiecare verdict. */
 const SHOWCASE = ["demo-headphones", "demo-tv", "demo-laptop", "demo-robot"];
 
@@ -165,7 +237,9 @@ export const db = {
   /** Detaliul unui produs din vitrină, pentru vizitatori. */
   showcaseDetail(id: string): ProductDetail | null {
     const p = SHOWCASE.includes(id) ? seeded.find((x) => x.id === id) : undefined;
-    return p ? { ...summarize(p), watching: false, history: p.history } : null;
+    if (!p) return null;
+    const s = { ...summarize(p), watching: false };
+    return { ...s, history: p.history, offers: offersFor(p, s) };
   },
 
   /** Cifrele din profil, calculate din produsele utilizatorului. */
@@ -201,7 +275,9 @@ export const db = {
 
   get(id: string): ProductDetail | null {
     const p = find(id);
-    return p ? { ...summarize(p), history: p.history } : null;
+    if (!p) return null;
+    const s = summarize(p);
+    return { ...s, history: p.history, offers: offersFor(p, s) };
   },
 
   /** Adaugă un produs și simulează verificarea în fundal: în coadă → se citește → gata. */

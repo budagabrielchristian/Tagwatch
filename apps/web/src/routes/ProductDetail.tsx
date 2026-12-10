@@ -30,6 +30,7 @@ import { RangeToggle, type Range } from "@/components/RangeToggle";
 import { RefreshButton } from "@/components/RefreshButton";
 import { STORE_NAME } from "@/components/StoreChip";
 import { StrikePrice } from "@/components/StrikePrice";
+import { cheaperElsewhere, StoreOffers } from "@/components/StoreOffers";
 import { VerdictCard } from "@/components/VerdictCard";
 import { formatMoney, formatRelative } from "@/lib/format";
 import { useFirstTime } from "@/lib/seen";
@@ -105,6 +106,7 @@ function ProductView({ product: p }: { product: Product }) {
     ? VERDICT_META[p.verdict.code].color
     : "var(--c-ink)";
   const ref = referencePrice(p);
+  const cheaper = cheaperElsewhere(p.offers);
 
   const saveAlert = (rule: WatchRule, minDropPct: number | null) => {
     upsert.mutate(
@@ -197,6 +199,18 @@ function ProductView({ product: p }: { product: Product }) {
             ) : (
               <p className="text-2xl font-semibold text-ink">Fără stoc</p>
             )}
+            {cheaper && cheaper.priceBani != null && (
+              <a
+                href="#magazine"
+                className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg text-[15px] text-ink-2 transition-colors duration-150 hover:text-ink"
+              >
+                Mai ieftin la{" "}
+                <span className="font-medium text-down tabular-nums">
+                  {STORE_NAME[cheaper.store]}: {formatMoney(cheaper.priceBani, cheaper.currency)}
+                </span>
+                <span className="underline decoration-line-strong underline-offset-4">vezi magazinele</span>
+              </a>
+            )}
             {p.verdict && (
               <div className="mt-5">
                 <VerdictCard
@@ -246,6 +260,8 @@ function ProductView({ product: p }: { product: Product }) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-6">
+          <StoreOffers offers={p.offers} demo={isDemo} variant={p.variant} />
+
           <section
             aria-labelledby="chart-heading"
             className="rounded-[20px] border border-line bg-surface p-5 sm:p-6"
