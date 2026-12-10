@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/format";
 import { pressTap } from "@/motion/presets";
 import { dur, ease, spring } from "@/motion/tokens";
+import { ProductPhoto } from "./ProductPhoto";
 import { STORE_NAME } from "./StoreChip";
 
 export interface SearchPick {
@@ -321,11 +322,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                 results.map((r, i) => (
                   <Option key={productKey(r)} id={optionId(i)} index={i} active={active === i} onHover={setActive} onChoose={choose}>
                     <span data-thumb className="h-14 w-[72px] shrink-0 overflow-hidden rounded-xl">
-                      {r.imageUrl ? (
-                        <img src={r.imageUrl} alt="" loading="lazy" data-source="stand-in" className="h-full w-full object-cover" />
-                      ) : (
-                        <span className="photo-empty block h-full w-full" />
-                      )}
+                      <ProductPhoto src={r.imageUrl} fallback={<span className="photo-empty block h-full w-full" />} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-1 text-[15px] text-ink/85">
@@ -349,7 +346,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
               {!link && search.isFetching && results.length === 0 && (
                 <li className="flex items-center gap-2 px-3 py-4 text-[15px] text-ink-2" role="presentation">
                   <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-                  Căutăm în cele 9 magazine
+                  Căutăm în cele 10 magazine
                 </li>
               )}
               {!link && !search.isFetching && search.isSuccess && results.length === 0 && (

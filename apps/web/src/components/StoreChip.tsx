@@ -11,6 +11,9 @@ export const STORE_NAME: Record<StoreCode, string> = {
   aboutyou: "About You",
   epantofi: "epantofi",
   jysk: "JYSK",
+  ozone: "Ozone",
+  f64: "f64",
+  mobexpert: "Mobexpert",
 };
 
 /** Numele magazinului ca text, fără logo-uri: interfața rămâne monocromă. */

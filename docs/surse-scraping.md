@@ -1,7 +1,9 @@
 # Surse pentru scraper
 
 Verificat în decembrie 2026: `robots.txt` (regulile pentru `*`) și pagina de termeni a fiecărui magazin.
-Tagwatch va fi folosit comercial, deci contează și dreptul „sui generis” asupra bazelor de date (Directiva UE 96/9, transpusă în Legea 8/1996): extragerea repetată a unor părți substanțiale dintr-un catalog poate fi o problemă chiar dacă termenii nu o interzic. Înainte de lansare: avocat + acord scris sau feed de la magazine acolo unde se poate.
+Tagwatch va fi folosit comercial, deci contează și dreptul „sui generis” asupra bazelor de date (Directiva UE 96/9, transpusă în Legea 8/1996): extragerea repetată a unor părți substanțiale dintr-un catalog poate fi o problemă chiar dacă termenii nu o interzic. Înainte de lansare: avocat + acord scris de la magazine acolo unde se poate.
+
+**Fără afilieri.** Tagwatch e imparțial: nu folosim programe de afiliere (2Performant, Profitshare, Amazon Associates), feed-uri sau linkuri de afiliat și nu primim comision. Datele vin doar din paginile publice, citite politicos, sau dintr-un acord direct de acces la date, fără comision.
 Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o dată la câteva luni.
 
 ## Reguli pentru toți
@@ -12,7 +14,11 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 - Un produs scos de pe site (404/410) e marcat „Nu se mai vinde”; istoricul rămâne.
 - Ce nu publică magazinul (stocul la JYSK, prețul tăiat la Elefant, epantofi, JYSK) apare în aplicație ca „Nu există date”.
 - Fără ocolirea CAPTCHA-urilor sau a blocărilor.
-- Păstrăm doar preț, stoc, titlu și link. Fără poze, descrieri, recenzii sau logo-uri.
+- Păstrăm doar preț, stoc, titlu, link și **adresa** pozei principale. Fără descrieri, recenzii sau logo-uri.
+- Pozele nu le copiem: browserul le cere direct de la magazin (`<img>` spre serverul lui, fără referrer), deci rămân
+  sub controlul magazinului. Adresa vine din JSON-LD, din `og:image`, din `<image:loc>` în sitemap (Shopify) sau, la
+  Elefant, din poza cu ID-ul produsului în nume. Un magazin care blochează afișarea sau ne cere să nu-i arătăm pozele
+  rămâne cu numele lui în loc de poză (cazul de rezervă există deja în interfață).
 
 ## 1. Putem face scraping
 
@@ -34,16 +40,26 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 | epantofi (Modivo) | căutare și filtre interzise | roboții sunt interziși doar pentru plasarea comenzilor |
 | Dr. Max | nimic relevant interzis | nicio clauză găsită; site-ul are Cloudflare (dacă cere verificare, ne oprim) |
 | JYSK | nimic relevant interzis | nicio clauză găsită |
+| f64 (foto-video) | produse permise; căutare, coș, cont interzise | nicio clauză despre roboți, copiere sau proprietate intelectuală |
+| Ozone (gaming, IT, jucării) | `Allow: /`; doar filtre (`?order=`, `?marca=` etc.) interzise; 10+ sitemap-uri de produse | nicio clauză despre roboți sau copiere (`/terms/`) |
+| Mobexpert (mobilă) | produse permise (Shopify) | interzice doar sistemele automate care trimit mai multe cereri decât ar face un om; la o cerere la ≥5 s suntem în ritm uman |
+| Hornbach (bricolaj) | produse permise | pagina de termeni nu-și încarcă textul nici în browser; de verificat de mână |
 
 ### Test cu robotul nostru (decembrie 2026)
 
-Termenii permit, dar unele magazine blochează tehnic roboții. Nu trecem de blocări; pentru ele cerem acces (allowlist) sau folosim un feed.
+Termenii permit, dar unele magazine blochează tehnic roboții. Nu trecem de blocări; pentru ele cerem acces (allowlist), fără comision.
 
 - Merg live cu scraper-ul: Forit, Elefant, Carrefour, epantofi, JYSK.
+- Merg live și au parser (10 decembrie 2026): Ozone, f64, Mobexpert (23 din 24 de produse citite la test; un set de haine Ozone
+  cu mărimi nu are preț în date și dă eroare, nu un preț greșit). Hornbach răspunde și are JSON-LD, dar îi lipsește verificarea termenilor.
 - Instabile: Notino (a răspuns normal, apoi cu verificare anti-bot; scraper-ul se oprește singur),
   About You (uneori trimite o pagină fără datele produsului; scraper-ul dă eroare, nu un preț greșit).
 - Blochează: Altex și Media Galaxy (nu răspund), PC Garage, Vexio, Cărturești, Sportisimo, Dr. Max (Cloudflare),
   Answear (403), itGalaxy (403 la robots.txt pentru `TagwatchBot`).
+- Blochează (test 10 decembrie 2026): avstore, GSMnet, Germanos (Incapsula), Douglas, Sephora, H&M, Intersport, Otter (403).
+- Nu mai există separat: dc-shop.ro și domo.ro redirecționează la cel.ro (vezi secțiunea 4).
+- Bug reparat la acest test: când robots.txt redirecționa (www → fără www, cum face iSTYLE), fetcher-ul îl trata ca
+  „robots.txt indisponibil” și oprea magazinul o oră. Acum urmează redirecționarea (RFC 9309).
 
 ### Ce citim de la fiecare
 
@@ -56,13 +72,18 @@ Termenii permit, dar unele magazine blochează tehnic roboții. Nu trecem de blo
 | epantofi | „de la” (linkul nu alege mărimea) | nu (stă doar în datele minificate ale aplicației) | da dacă măcar o mărime e în stoc; fiecare mărime are stocul ei în `variants` |
 | Elefant | prețul afișat (pagina nu are JSON-LD) | nu încă (n-am văzut o pagină redusă) | după butonul „Adaugă în coș” |
 | JYSK | varianta din link | nu | nu (se încarcă prin JavaScript) |
+| Ozone | JSON-LD | „PRP” (prețul recomandat), din blocul de preț al produsului | da |
+| f64 | JSON-LD (`AggregateOffer`) | `ListPrice` din datele aplicației (VTEX), când e mai mare decât prețul | da (oferta interioară din JSON-LD) |
+| Mobexpert | JSON-LD (Shopify) | `compare_at_price` din datele produsului | da |
+
+Un preț 0 (Ozone și Mobexpert îl pun la unele produse epuizate) nu se salvează: e tratat ca „pagina nu are preț”.
 
 Pentru produsele cu mărimi, cantități sau culori, scraper-ul întoarce și lista `variants` (nume, link, preț, stoc),
 iar `variant` spune care e urmărită. În aplicație, un produs cu mărimi se urmărește pe mărime: utilizatorul
 o alege la adăugare, iar prețul, stocul și alertele sunt ale ei. Mai rămâne de aflat cum alege epantofi
 mărimea prin link; până atunci, prețul de acolo e „de la”.
 
-## 2. Doar cu acordul lor sau prin feed de afiliere
+## 2. Doar cu acordul lor
 
 | Magazin | De ce |
 |---|---|
@@ -80,13 +101,16 @@ mărimea prin link; până atunci, prețul de acolo e „de la”.
 | Noriel | interzic folosirea conținutului în alt context decât cel original |
 | Temu | termenii interzic explicit „crawl”, „scrape” și „spider” |
 | Shein | termenii interzic explicit scraping-ul și colectarea automată de date |
+| bsgmag | termenii: datele se pot copia sau folosi doar în scop personal, neprofesional (tehnic merge: răspunde, JSON-LD cu preț și stoc) |
+| Techstar | termenii: prețurile și datele tehnice sunt proprietatea lor, copierea fără acord scris e interzisă (tehnic merge) |
+| iSTYLE | termenii: conținutul doar în scop personal, necomercial, cu acord scris (tehnic merge: Shopify, JSON-LD cu preț) |
 | Trendyol | Termenii de utilizare (pct. 4.2) interzic explicit scraping-ul, roboții, crawlerele și data mining-ul fără acordul prealabil scris; robots.txt permite paginile de produs, dar termenii au prioritate |
 
-Calea curată: un cont de afiliat la 2Performant (feed-uri CSV de produse) sau un email de acord.
+Singura cale: un acord scris de acces la date (sau allowlist pentru `TagwatchBot`), fără comision și fără linkuri de afiliat. Feed-urile de afiliere sunt excluse.
 
-## 3. Doar prin API
+## 3. Doar prin API de afiliat: exclus
 
-- Amazon: Creators API (înlocuiește PA-API 5, retras din 15 mai 2026), cu cont Amazon Associates.
+- Amazon: singurul acces oficial e Creators API, care cere cont Amazon Associates (afiliere). Nu îl folosim, deci Amazon rămâne în afara Tagwatch până la un acord fără comision.
 
 ## 4. Nu / necunoscut
 

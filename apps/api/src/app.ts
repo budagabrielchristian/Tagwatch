@@ -9,12 +9,15 @@ import { adminRoutes } from "./routes/admin.ts";
 import { productRoutes } from "./routes/products.ts";
 import { currentUser, type UserRow } from "./session.ts";
 import type { Mailer } from "./mailer.ts";
+import type { CatalogIndexer } from "./catalog.ts";
 import type { Worker } from "./worker.ts";
 
 export interface AppDeps {
   db: Db;
   config: Config;
   worker: Worker;
+  /** Catalogul pentru căutare; lipsește în teste și când e oprit. */
+  catalog?: CatalogIndexer;
   mailer: Mailer;
 }
 

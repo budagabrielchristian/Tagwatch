@@ -14,6 +14,7 @@ import { useMe } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { toast } from "sonner";
 import {
+  useAddProduct,
   useDeleteProduct,
   useProduct,
   useRefreshProduct,
@@ -29,10 +30,12 @@ import { PriceChart } from "@/components/chart/PriceChart";
 import { DropChip, PriceDelta } from "@/components/PriceDelta";
 import { RangeToggle, type Range } from "@/components/RangeToggle";
 import { RefreshButton } from "@/components/RefreshButton";
+import { ProductPhoto } from "@/components/ProductPhoto";
 import { STORE_NAME } from "@/components/StoreChip";
 import { StrikePrice } from "@/components/StrikePrice";
 import { cheaperElsewhere, StoreOffers } from "@/components/StoreOffers";
 import { VerdictCard } from "@/components/VerdictCard";
+import { cn } from "@/lib/cn";
 import { lastKnown, NO_DATA, retryText } from "@/lib/availability";
 import { formatClock, formatMoney, formatRelative } from "@/lib/format";
 import { useFirstTime } from "@/lib/seen";
@@ -92,6 +95,25 @@ function ProductView({ product: p }: { product: Product }) {
   const guest = !me;
   const refresh = useRefreshProduct(p.id);
   const del = useDeleteProduct();
+  const add = useAddProduct();
+  // Deschis din căutare, fără să-l urmărești: pagina oferă „Urmărește” în locul verificării și ștergerii.
+  const tracked = guest || p.tracked !== false;
+  const [sizing, setSizing] = useState(false);
+  const sized = (p.variants?.length ?? 0) > 1;
+  const track = (url: string, variant?: string) =>
+    add.mutate(
+      { url, title: p.title, variant },
+      {
+        onSuccess: (s) => {
+          setSizing(false);
+          toast(`Urmărești acum: ${s.title}${s.variant ? `, ${s.variant}` : ""}`, {
+            description: "Îi salvăm prețul zilnic și te anunțăm când scade.",
+          });
+          if (s.id !== p.id) navigate(`/p/${s.id}`, { replace: true });
+        },
+        onError: (e) => toast.error(e.message),
+      },
+    );
   const upsert = useUpsertWatch();
   const { data: watches } = useWatches(!guest);
   const { data: telegram } = useTelegram(!guest);
@@ -140,18 +162,16 @@ function ProductView({ product: p }: { product: Product }) {
 
       <header className="grid items-start gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-12">
         <div className="aspect-[4/3] overflow-hidden rounded-[20px] bg-surface-2">
-          {p.imageUrl ? (
-            <img
-              src={p.imageUrl.replace(/-640.webp$/, "-1280.webp")}
-              alt=""
-              data-source="stand-in"
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <span className="photo-empty flex h-full w-full items-center justify-center font-mono text-sm text-ink-2">
-              {STORE_NAME[p.store]}
-            </span>
-          )}
+          <ProductPhoto
+            src={p.imageUrl}
+            large
+            eager
+            fallback={
+              <span className="photo-empty flex h-full w-full items-center justify-center font-mono text-sm text-ink-2">
+                {STORE_NAME[p.store]}
+              </span>
+            }
+          />
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
@@ -263,7 +283,17 @@ function ProductView({ product: p }: { product: Product }) {
           </section>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!guest && !blocked && !gone && (
+            {!tracked && !gone && (
+              <Button
+                variant="primary"
+                aria-expanded={sized ? sizing : undefined}
+                disabled={add.isPending}
+                onClick={() => (sized ? setSizing((v) => !v) : track(p.url))}
+              >
+                {sized ? (sizing ? "Închide" : "Alege mărimea și urmărește") : "Urmărește"}
+              </Button>
+            )}
+            {!guest && tracked && !blocked && !gone && (
               <RefreshButton
                 busy={pending}
                 onRefresh={() => refresh.mutate()}
@@ -289,7 +319,7 @@ function ProductView({ product: p }: { product: Product }) {
                 <ArrowUpRight size={14} aria-hidden="true" />
               </a>
             )}
-            {!guest && (
+            {!guest && tracked && (
               <DeleteButton
                 title={p.title}
                 onConfirm={() => {
@@ -300,6 +330,27 @@ function ProductView({ product: p }: { product: Product }) {
               />
             )}
           </div>
+          {sizing && p.variants && (
+            <div role="group" aria-label="Mărimea pe care o urmărești" className="flex flex-wrap gap-2">
+              {p.variants.map((v) => (
+                <button
+                  key={v.url + v.label}
+                  type="button"
+                  disabled={add.isPending}
+                  onClick={() => track(v.url, v.label)}
+                  className={cn(
+                    "inline-flex h-11 min-w-11 items-center gap-1.5 rounded-lg border border-line px-3 text-[15px] transition-colors duration-150 hover:border-line-strong hover:bg-surface-2",
+                    v.inStock === false ? "text-ink-2 line-through decoration-ink-2/60" : "text-ink",
+                  )}
+                >
+                  {v.label}
+                  {v.priceBani != null && v.inStock !== false && (
+                    <span className="text-[13px] text-ink-2 tabular-nums">{formatMoney(v.priceBani, p.currency)}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </header>
 
@@ -379,7 +430,20 @@ function ProductView({ product: p }: { product: Product }) {
         </div>
 
         <aside className="flex flex-col gap-6">
-          {guest ? (
+          {!guest && !tracked ? (
+            <section
+              aria-labelledby="alert-heading"
+              className="rounded-[20px] border border-line bg-surface p-5"
+            >
+              <h2 id="alert-heading" className="text-lg font-medium tracking-[-0.02em] text-ink">
+                Alertă de preț
+              </h2>
+              <p className="mt-2 text-[15px] text-ink-2">
+                Încă nu urmărești produsul. Urmărește-l ca să-i salvăm prețul în fiecare zi și să pui o alertă când
+                scade.
+              </p>
+            </section>
+          ) : guest ? (
             <section
               aria-labelledby="alert-heading"
               className="rounded-[20px] border border-link/25 bg-[linear-gradient(160deg,rgb(47_91_245/0.14),transparent_60%)] bg-surface p-5"
@@ -392,7 +456,7 @@ function ProductView({ product: p }: { product: Product }) {
               </h2>
               <p className="mt-2 text-[15px] text-ink-2">
                 Cu un cont gratuit afli pe Telegram sau pe email când scade
-                prețul, și urmărești orice produs din cele 9 magazine pe care le verificăm.
+                prețul, și urmărești orice produs din cele 10 magazine pe care le verificăm.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link

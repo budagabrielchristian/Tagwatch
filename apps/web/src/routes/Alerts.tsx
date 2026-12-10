@@ -12,6 +12,7 @@ import {
   useWatches,
 } from "@/api/queries";
 import { Button, IconButton } from "@/components/Button";
+import { ProductPhoto } from "@/components/ProductPhoto";
 import { STORE_NAME } from "@/components/StoreChip";
 import { Switch } from "@/components/Switch";
 import { formatMoney, formatPct } from "@/lib/format";
@@ -95,15 +96,11 @@ export function Alerts() {
                     className="group relative flex items-center gap-4 rounded-[20px] border border-line bg-surface p-2 pr-3 transition-[transform,border-color] duration-[120ms] ease-out hover:-translate-y-0.5 hover:border-line-strong hover:duration-[180ms]"
                   >
                     <span className="h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-surface-2">
-                      {p?.imageUrl && (
-                        <img
-                          src={p.imageUrl}
-                          alt=""
-                          loading="lazy"
-                          data-source="stand-in"
-                          className="h-full w-full object-cover transition-transform duration-[400ms] ease-out group-hover:scale-[1.03] group-hover:duration-[600ms]"
-                        />
-                      )}
+                      <ProductPhoto
+                        src={p?.imageUrl}
+                        fallback={null}
+                        className="transition-transform duration-[400ms] ease-out group-hover:scale-[1.03] group-hover:duration-[600ms]"
+                      />
                     </span>
                     <div className="min-w-0 flex-1">
                       <Link

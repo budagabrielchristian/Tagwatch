@@ -12,6 +12,8 @@ export interface Config {
   demoAccount: boolean;
   /** Scraper-ul rulează în același proces. Oprit în teste. */
   worker: boolean;
+  /** Catalogul pentru căutare (sitemap-urile magazinelor), reîmprospătat săptămânal. Merge doar cu worker-ul pornit. */
+  catalog: boolean;
   /** Tokenul pentru rutele de admin (colectarea). Fără el, rutele sunt oprite. */
   adminToken: string | undefined;
 }
@@ -29,6 +31,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     secureCookies: flag(env.SECURE_COOKIES, production),
     demoAccount: flag(env.DEMO_ACCOUNT, !production),
     worker: flag(env.WORKER, true),
+    catalog: flag(env.CATALOG, true),
     adminToken: env.ADMIN_TOKEN || undefined,
   };
 }

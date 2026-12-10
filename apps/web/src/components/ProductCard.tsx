@@ -13,6 +13,7 @@ import { listItem } from "@/motion/presets";
 import { spring } from "@/motion/tokens";
 import { AlertControl } from "./alerts/AlertControl";
 import { DropChip, PriceDelta } from "./PriceDelta";
+import { ProductPhoto } from "./ProductPhoto";
 import { STORE_NAME } from "./StoreChip";
 import { VerdictBadge } from "./VerdictBadge";
 
@@ -50,28 +51,18 @@ function Status({ p }: { p: ProductSummary }) {
   );
 }
 
-/** Variantele de rezoluție, când fișierul urmează convenția `nume-640.webp` / `nume-1280.webp`. */
-function srcSetFor(url: string): string | undefined {
-  return url.endsWith("-640.webp")
-    ? `${url} 640w, ${url.replace(/-640\.webp$/, "-1280.webp")} 1280w`
-    : undefined;
+function Photo({ p, pending }: { p: ProductSummary; pending: boolean }) {
+  return (
+    <ProductPhoto
+      src={p.imageUrl}
+      sizes="(min-width: 1024px) 270px, (min-width: 520px) 50vw, 100vw"
+      className="transition-transform duration-[400ms] ease-out group-hover:scale-[1.03] group-hover:duration-[600ms]"
+      fallback={<Placeholder p={p} pending={pending} />}
+    />
+  );
 }
 
-function Photo({ p, pending }: { p: ProductSummary; pending: boolean }) {
-  if (p.imageUrl) {
-    return (
-      <img
-        src={p.imageUrl}
-        srcSet={srcSetFor(p.imageUrl)}
-        sizes="(min-width: 1024px) 270px, (min-width: 520px) 50vw, 100vw"
-        alt=""
-        loading="lazy"
-        decoding="async"
-        data-source="stand-in"
-        className="h-full w-full object-cover transition-transform duration-[400ms] ease-out group-hover:scale-[1.03] group-hover:duration-[600ms]"
-      />
-    );
-  }
+function Placeholder({ p, pending }: { p: ProductSummary; pending: boolean }) {
   // Fără fotografie încă: magazinul, scris mare, ține locul. Nu un desen care imită produsul.
   return (
     <span

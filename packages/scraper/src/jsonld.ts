@@ -109,3 +109,29 @@ export function productFromJsonLd(html: string): JsonLdProduct | null {
   const o = jsonLdOffers(html)[0];
   return o ? { name: o.name ?? o.groupName, sku: o.sku, priceBani: o.priceBani, currency: o.currency, inStock: o.inStock } : null;
 }
+
+/** Prima adresă http(s) dintr-un câmp `image` (text, listă sau `ImageObject`). */
+function firstImage(v: unknown): string | null {
+  if (typeof v === "string") return v.trim() || null;
+  if (Array.isArray(v)) {
+    for (const x of v) {
+      const u = firstImage(x);
+      if (u) return u;
+    }
+    return null;
+  }
+  if (isObj(v)) return firstImage(v["contentUrl"] ?? v["url"]);
+  return null;
+}
+
+/** Poza produsului din JSON-LD (`Product`/`ProductGroup`), dacă o are. */
+export function jsonLdImage(html: string): string | null {
+  for (const block of jsonLdBlocks(html)) {
+    for (const n of nodes(block)) {
+      if (!(hasType(n, "Product") || hasType(n, "ProductGroup"))) continue;
+      const u = firstImage(n["image"]);
+      if (u) return u;
+    }
+  }
+  return null;
+}

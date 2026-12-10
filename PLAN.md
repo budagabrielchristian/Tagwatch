@@ -1,202 +1,150 @@
 # Plan de implementare: tracker de prețuri cu alerte și detectare de reduceri false
 
-Urmărește produse de pe eMAG, Altex și Amazon, păstrează istoricul de preț, trimite alerte și detectează reducerile false (de exemplu, prețul umflat înainte de Black Friday). Părțile grele: scraping robust și procesarea în fundal.
+Urmărește produse din magazine românești, păstrează istoricul de preț, trimite alerte și detectează reducerile false (de exemplu, prețul umflat înainte de Black Friday). Părțile grele: scraping politicos și robust, plus procesarea în fundal.
 
-Numele proiectului: **Tagwatch**.
+Numele proiectului: **Tagwatch**. Starea la zi și pornirea locală sunt în [README.md](README.md); sursele și regulile de scraping în [docs/surse-scraping.md](docs/surse-scraping.md). Planul de față spune **de ce** și **ce urmează**.
+
+Actualizat: 10 decembrie 2026.
 
 ---
 
 ## 0. Decizii de bază
 
-**Stack: TypeScript peste tot**, într-un monorepo cu npm workspaces. Aceleași scheme Zod validează datele în scraper, în API și în frontend.
+**Stack: TypeScript peste tot**, într-un monorepo cu npm workspaces. Aceleași scheme Zod (`packages/shared`) validează datele în scraper, în API și în frontend.
 
-- **Fastify + Zod** pentru API, **PostgreSQL + Drizzle** pentru istoric (migrații cu `drizzle-kit`), **Redis** pentru cozi.
-- **BullMQ** pentru procesarea în fundal: job schedulers în loc de cron, rate limit și retry incluse. **Bull Board** pentru monitorizare.
-- **fetch (undici) + Cheerio** pentru scraping. **Playwright** doar ca fallback.
-- Frontend: **React + Tailwind v4 + Motion + TanStack Query**, în `apps/web`. E deja construit și rulează pe date simulate (MSW).
-- Notificări: bot de **Telegram** (cel mai simplu), apoi email.
+- **Fastify + Zod** pentru API, **Drizzle** pentru bază. Local rulează pe **PGlite** (Postgres în Node, datele în `apps/api/data/`), fără nimic de instalat; cu `DATABASE_URL` același cod merge pe Postgres. Migrațiile (`apps/api/drizzle/`) rulează la pornire.
+- **Scraper-ul în același proces cu API-ul** (`apps/api/src/worker.ts`), cu coada ținută în bază (`products.next_check_at`). Am renunțat la Redis + BullMQ: la volumul nostru (sute–câteva mii de produse) e infrastructură în plus fără câștig. Revenim la o coadă separată doar dacă un singur proces nu mai ține pasul.
+- **fetch + parsere pe JSON-LD și HTML** în `packages/scraper`, cu `PoliteFetcher` (robots.txt, ritm per magazin, pauză la blocare). **Fără Playwright**: dacă un preț apare doar prin JavaScript, notăm „Nu există date” sau cerem acces.
+- Frontend: **React + Tailwind v4 + Motion + TanStack Query**, în `apps/web`. Vorbește cu API-ul real prin proxy-ul Vite; `npm run dev:mock` îl pornește singur, pe MSW.
+- Conturi: **argon2id**, sesiuni în cookie `httpOnly`, apărare CSRF prin JSON obligatoriu + verificarea `Origin`.
+- **Imparțial, fără afilieri:** nu folosim programe de afiliere, feed-uri sau linkuri de afiliat (2Performant, Profitshare, Amazon Associates) și nu primim comision. Linkurile duc direct la magazin. Magazinele care interzic sau blochează scraping-ul intră doar printr-un acord direct de acces la date, fără comision.
+- Notificări: **email** (Resend sau Brevo) și **Telegram**. Deocamdată nimic nu pleacă: emailurile apar în consolă, Telegram răspunde `available: false`.
 - Teste: **Vitest** peste tot.
-- Postgres și Redis în **Docker Compose**. Node, BullMQ și Playwright rulează și nativ pe Windows, deci API-ul și workerii pot porni direct, fără container, în dezvoltare.
 
-**Ordin de mărime:** 2.000 de produse × 6 verificări pe zi înseamnă 12.000 de request-uri pe zi, cam unul la 7 secunde, împărțit pe 3 site-uri. Un rate limit politicos acoperă asta, nu ai nevoie de infrastructură mare.
+**Magazinele s-au schimbat față de planul inițial.** eMAG interzice extragerea automată, Altex nu răspunde robotului nostru, iar Amazon dă acces doar prin API-ul de afiliați, pe care nu-l folosim. Am început cu magazinele care permit și răspund: Forit, Carrefour, Elefant, JYSK, Ozone, f64 și Mobexpert, plus Notino, About You și epantofi, mai instabile. Analiza completă e în `docs/surse-scraping.md`.
 
-**Cel mai important lucru:** detectarea reducerilor false are nevoie de istoric **dinainte** de reducere. Pornește colectarea din prima săptămână, chiar fără UI. Datele sunt resursa pe care nu o poți recupera mai târziu.
+**Cel mai important lucru rămâne același:** detectarea reducerilor false are nevoie de istoric **dinainte** de reducere. Colectarea (`npm run collect`) trebuie să ruleze cât mai devreme, pe un server lăsat pornit.
 
 ---
 
 ## 1. Arhitectură
 
 ```
-[Frontend] ─► [Fastify] ─► PostgreSQL ◄────────────────────────────┐
-                  │ (produs nou → scrape prioritar)                │
-                  ▼                                                │
-[BullMQ scheduler] ─► Redis ─► scrape-emag    ─► worker HTTP ──────┤
- (dispatch 1/min)           ─► scrape-altex   ─► worker HTTP ──────┤
-                            ─► scrape-amazon  ─► worker HTTP ──────┤
-                            ─► scrape-browser ─► worker Playwright ┤
-                            ─► alerts         ─► notifier (Telegram/email)
-                            ─► analytics      ─► agregări zilnice, verdicte
+[apps/web] ──proxy Vite /api──► [apps/api: Fastify] ──► Postgres / PGlite
+                                       │                    ▲
+                                       │ produs nou → citire imediată
+                                       ▼                    │
+                                [Worker, același proces] ───┘
+                                  la 15 s: produsele scadente
+                                  └─► PoliteFetcher (packages/scraper)
+                                        robots.txt · ≥5 s între cereri pe magazin
+                                        magazinele în paralel · pauză 30 min la blocare
 ```
 
-Un job trece prin pașii: fetch → detectare blocare → parsare → validare → salvare observație → evaluare alerte → job de notificare, dacă e cazul.
+O citire trece prin: robots.txt → fetch → detectare blocare → parsare (JSON-LD, apoi HTML) → validare → salt suspect? → salvarea prețului zilei → programarea următoarei citiri → (urmează) evaluarea alertelor.
 
 ### Structura proiectului
 
 ```
 apps/
-  web/                    frontend (React, Tailwind, Motion, TanStack Query); gata, pe mock-uri MSW
-  api/                    rute Fastify, validare Zod
-  worker/
-    scraping/adapters/    emag.ts, altex.ts, amazon.ts
-    scraping/http.ts      client, timeout, detectare blocare, circuit breaker
-    scraping/browser.ts   pool Playwright
-    queues/               dispatch, scrape, alerts, analytics (BullMQ)
+  web/                 frontendul; real prin proxy sau pe mock-uri MSW (dev:mock)
+  api/
+    src/routes/        account.ts, products.ts, admin.ts (health + collect)
+    src/worker.ts      scraper-ul în fundal (programare, retry, suspect, gone)
+    src/db/schema.ts   schema Drizzle; drizzle/ are migrațiile
+    src/seed.ts        contul demo și vitrina (produse inventate, „demo” în link)
 packages/
-  shared/                 scheme Zod, parsarea URL-urilor, detectorul de reduceri; gata, cu teste
-  db/                     schema Drizzle, migrații
-fixtures/emag/*.html      HTML real salvat pentru testele de parsare
-fixtures/altex/*.html
-fixtures/amazon/*.html
-docker-compose.yml        Postgres + Redis
+  shared/              scheme Zod, recunoașterea linkurilor, detectorul de reduceri, datele demo
+  scraper/
+    src/fetcher.ts     PoliteFetcher: robots, ritm, blocări, Retry-After
+    src/stores/*.ts    un parser per magazin
+    src/live-cli.ts    test live pe produse luate din sitemap
+    test/              fixture-uri HTML și teste offline
+docs/surse-scraping.md ce magazine putem citi și cum
 ```
 
 ---
 
-## 2. Model de date
+## 2. Model de date (implementat)
 
-```sql
-stores(id, code)                       -- 'emag', 'altex', 'amazon_de'
+```
+users, sessions, password_resets
 
-products(id, store_id, external_id, canonical_url, title,
-         status,                       -- active | unavailable | broken
-         check_every interval, next_check_at timestamptz,
-         consecutive_failures int,
-         UNIQUE (store_id, external_id))
+products(id, store, external_id, url, title, currency,
+         variant, variants jsonb,           -- mărimea urmărită și lista mărimilor
+         state,                             -- queued | fetching | ok | blocked | failed | gone
+         last_checked_at, next_check_at, last_error,
+         failures, misses, suspect_price_bani,
+         collect bool,                      -- urmărit fără utilizator, pentru istoric
+         showcase bool, demo bool, image_url)
 
-price_observations(id, product_id, observed_at,
-         price_bani int, list_price_bani int NULL,   -- prețul tăiat afișat
-         currency, in_stock bool, seller text, parser_version text)
-         -- INDEX (product_id, observed_at DESC)
-
-scrape_attempts(id, product_id, at, outcome, http_status, duration_ms, error)
-         -- outcome: ok | blocked | not_found | parse_error | timeout
-
+price_points(product_id, day, price_bani, list_price_bani, in_stock)   -- un rând pe zi
+user_products(user_id, product_id)          -- un produs e comun tuturor celor care îl urmăresc
 watches(id, user_id, product_id, rule jsonb, min_drop_pct, active)
-         -- rule: { kind: any_drop } | { kind: below, targetBani } | { kind: restock }
-
-alerts_sent(watch_id, observation_id, sent_at, UNIQUE (watch_id, observation_id))
-
-discount_verdicts(product_id, computed_at, verdict, since date, advertised_pct, real_pct, details jsonb)
+scrape_attempts(product_id, store, outcome, duration_ms, error, at)   -- păstrat 30 de zile
 ```
 
 - **Prețurile în bani (int), nu float.**
-- **Salvezi fiecare observație**, nu doar schimbările de preț. La volumul de mai sus ies cam 4 milioane de rânduri pe an, ceea ce Postgres duce fără probleme. Așa poți arăta că produsul a stat la prețul X timp de N zile.
-- **`list_price`** e prețul tăiat afișat de magazin. Detectarea reducerilor se bazează pe el.
-- **`price_daily`** e un view materializat cu minimul și prețul de închidere pe zi, doar pentru zilele cu stoc. Îl folosești pentru grafice și pentru analiză.
-- **Fără imagini și descrieri:** nu stocăm și nu republicăm imaginile sau textele magazinelor. Interfața arată doar titlul și un chip text cu magazinul.
-- **Marketplace:** la eMAG și Amazon același produs poate avea mai mulți vânzători. Decide de la început dacă urmărești oferta principală sau pe cea mai ieftină.
+- **Un preț pe zi**, nu fiecare observație. Detectorul lucrează pe zile, iar `scrape_attempts` păstrează jurnalul tehnic.
+- **`list_price`** e prețul tăiat afișat de magazin, cât îl publică magazinul (`STORE_DATA` spune unde lipsește: Elefant, epantofi, JYSK). Lipsa apare în interfață ca „Nu există date”, nu ca „fără reducere”.
+- **Mărimi:** un produs cu mărimi se urmărește **pe mărimea aleasă**, nu pe cea mai ieftină. Utilizatorul o alege la adăugare, iar prețul, stocul și alertele sunt ale ei. Preferințele de mărimi stau în profil.
+- **Pozele magazinelor doar prin link, nu copiate** (decizie din 10 decembrie 2026): păstrăm adresa pozei, iar browserul o cere de la magazin, fără referrer. Dacă un magazin obiectează, îi arătăm numele în loc de poză. Fără descrieri. Pozele din vitrina demo sunt fotografii libere, cu credite.
+- **Încă lipsesc:** `alerts_sent` (deduplicarea alertelor) și `discount_verdicts`/`price_daily` (verdictele se calculează acum la cerere, din `price_points`).
 
 ---
 
-## 3. Scraping robust (partea grea #1)
+## 3. Scraping (partea grea #1): ce e gata
 
-### 3.1 Un adapter per magazin
+### 3.1 Un parser per magazin
 
-```ts
-interface StoreAdapter {
-  code: StoreCode;
-  matches(url: string): boolean;
-  canonicalize(url: string): { externalId: string; canonicalUrl: string };
-  fetch(url: string): Promise<FetchResult>;        // HTTP sau browser
-  parse(html: string): ProductSnapshot;            // validat cu Zod
-}
-```
+`packages/scraper/src/stores/*.ts`: Forit, Carrefour, Elefant, Notino, About You, epantofi, JYSK (plus itGalaxy, care ne blochează). Fiecare primește HTML-ul și întoarce `{ title, priceBani, listPriceBani, inStock, variant, variants }`, validat. `parseProductUrl` (în `shared`) recunoaște linkurile și scoate ID-ul, ca un produs adăugat de 10 oameni să fie citit o singură dată.
 
-`canonicalize` scoate parametrii de tracking și extrage ID-ul: `/pd/<cod>/` la eMAG, `/cpd/<cod>/` la Altex, `/dp/<ASIN>` la Amazon. Așa, același produs adăugat de 10 utilizatori se verifică o singură dată. Partea asta există deja, cu teste: `parseProductUrl` din `packages/shared/src/url.ts`.
+Strategiile de extragere, în ordinea preferinței: **JSON-LD**, apoi JSON-ul de stare din pagină, apoi selectori HTML. Ce se citește de la fiecare magazin e în tabelul din `docs/surse-scraping.md`.
 
-### 3.2 Strategii de extragere, de la cea mai stabilă la cea mai fragilă
+### 3.2 Reguli implementate
 
-1. **JSON-LD** (`<script type="application/ld+json">` cu `Product`/`Offer`): e standard și se schimbă rar.
-2. **JSON-ul de stare din pagină** (`__NEXT_DATA__`, `window.__INITIAL_STATE__` etc.).
-3. **API-ul intern** pe care îl cheamă pagina. Îl găsești în DevTools, la tab-ul Network.
-4. **Selectori CSS** (Cheerio).
-5. **Playwright**, doar dacă prețul apare exclusiv prin JavaScript.
+- robots.txt respectat (`DisallowedError`); doar pagini de produs, găsite prin sitemap; fără căutare, filtre sau `/ajax/`.
+- Cel puțin 5 secunde între cereri pe același magazin; magazinele merg în paralel.
+- 429, 403 sau pagină de verificare → `blocked`, pauză 30 de minute pe tot magazinul (sau `Retry-After`). **Nu ocolim blocările.**
+- Salt de peste 60% → `suspect`, recitire peste 15 minute, salvat doar dacă se confirmă.
+- Eșec de parsare → reîncercare după 1h, 4h, apoi 24h.
+- 404/410 → abia după 3 la rând „Nu se mai vinde”, apoi reverificare săptămânală.
+- Frecvență: o dată pe zi; la 6 ore pentru produsele urmărite de cel puțin 3 oameni sau cu prețul schimbat în ultima săptămână; jitter 10%.
+- `GET /api/stores/health`: reușite, blocări, eșecuri pe magazin în ultimele 24 de ore.
 
-Verifică la fiecare site ce expune de fapt. Parserul încearcă strategiile în ordine și înregistrează care a reușit. Dacă eMAG trece brusc de la JSON-LD la selectori, e un semn timpuriu că s-a schimbat pagina.
+### 3.3 Ce mai trebuie
 
-### 3.3 Validare
-
-- Parsezi formatul românesc: `1.299,99 lei` devine `129999` bani. La eMAG, zecimalele sunt într-un `<sup>`.
-- Verifici cu Zod că prețul e > 0 și moneda e cea așteptată.
-- Dacă prețul se schimbă cu peste 60% față de ultima observație, îl marchezi `suspect` și îl verifici din nou peste 15 minute, înainte de orice alertă. Așa eviți alertele declanșate de erori de parsare.
-
-### 3.4 Rețea și politețe
-
-- Timeout-uri explicite (`AbortSignal.timeout`). Retry-ul îl face BullMQ: `attempts` plus `backoff` exponențial, cu jitter. La 429, respecți `Retry-After` și amâni jobul (`moveToDelayed`).
-- **Rate limit per domeniu** prin limiter-ul cozii BullMQ: un request la 3–5 secunde, maximum 1–2 simultan pe site (`concurrency` al workerului).
-- **Circuit breaker per domeniu:** după N eșecuri la rând, pui coada domeniului pe pauză 30 de minute (`queue.pause()`).
-- **Pagini de blocare sau CAPTCHA:** le marchezi `blocked`, nu `parse_error`. Răspunsul e să aștepți, nu să le ocolești.
-- Nu descarci imagini și CSS. Respecți `robots.txt`: la Altex, `/cauta/` e interzis, deci nu folosești căutarea lor.
-
-### 3.5 Amazon e un caz aparte
-
-Termenii Amazon interzic explicit scraping-ul, iar protecția anti-bot e cea mai agresivă dintre cele trei. Opțiunile, în ordinea preferinței:
-
-1. **API-ul oficial pentru afiliați.** Cere cont de Associates cu vânzări calificate. Verifică varianta actuală, pentru că Amazon tot schimbă programul.
-2. **Volum foarte mic:** 1–2 verificări pe zi, acceptând că unele vor eșua.
-3. În documentație îl prezinți ca sursă „best effort”.
-
-Prețurile de pe amazon.de etc. sunt în EUR. Păstrezi moneda originală și convertești la afișare cu cursul BNR (XML zilnic).
-
-### 3.6 Teste și canary
-
-- **Fixture-uri:** salvezi HTML-ul real pentru 5–10 produse per magazin în `fixtures/`. Testele Vitest pe parsere rulează offline, în câteva secunde.
-- **La fiecare `parse_error` în producție** salvezi HTML-ul brut. După ce repari parserul, el devine fixture nou.
-- **Canary zilnic:** 3 produse cunoscute per magazin. Dacă parsarea pică, primești tu alertă pe Telegram și afli de schimbarea de layout înaintea utilizatorilor.
+- **Canary zilnic:** 3 produse cunoscute pe magazin; alertă către noi când un parser pică (semn că s-a schimbat pagina).
+- **HTML-ul paginilor eșuate salvat**, ca să devină fixture după reparare.
+- **About You:** pagini fără preț în date; de verificat pe produse care se vând acum.
+- **epantofi:** cum se alege mărimea prin link (acum prețul e „de la”).
+- **Altex, eMAG și ceilalți din secțiunea 2 a `docs/surse-scraping.md`:** doar cerere de acces (allowlist sau acord scris), fără comision. **Amazon:** exclus, cât timp singura cale e API-ul de afiliați. Până atunci, adăugarea răspunde „Încă nu putem citi prețurile de la …”.
 
 ---
 
 ## 4. Procesare în fundal (partea grea #2)
 
-- **Programarea verificărilor:** fiecare produs are `next_check_at`. Un job scheduler BullMQ (`upsertJobScheduler`, la fiecare minut) rulează `dispatch-due`:
+Gata: worker-ul în proces (vezi 3.2), coada în bază, citirea imediată a produselor noi, colectarea fără utilizator (`POST /api/admin/collect`, protejat de `ADMIN_TOKEN`), curățarea jurnalului după 30 de zile.
 
-  ```sql
-  SELECT id FROM products
-  WHERE status = 'active' AND next_check_at <= now()
-  FOR UPDATE SKIP LOCKED LIMIT 500;
-  ```
+**Catalogul de căutare** (`apps/api/src/catalog.ts`): săptămânal, pe fiecare magazin, citește sitemap-urile din robots.txt (maximum 80 de fișiere, sărind peste cele de imagini, articole, categorii) prin același `PoliteFetcher`, deci cu același ritm. Păstrează doar link, ID, nume și, unde sitemap-ul o dă, adresa pozei; prețurile nu. Să citim prețul a sute de mii de pagini zilnic ar însemna exact extragerea în masă pe care o evităm (ritm politicos, dreptul asupra bazelor de date). Un produs ieșit din sitemap e scos din catalog doar după o trecere completă, fără erori; o trecere eșuată se reîncearcă după 12 ore.
 
-  Produsele găsite intră în coada domeniului lor. `next_check_at` se mută imediat înainte, cu jitter, ca să nu fie trimise de două ori.
+**Pagina unui produs neurmărit:** din căutare se poate deschide orice produs. Serverul îl creează fără legătură cu contul (`viewed_at`), iar worker-ul îl citește doar cât a fost deschis în ultima zi, o dată pe zi. Așa pagina are preț și poză fără să citim tot catalogul; istoricul zilnic începe abia când cineva îl urmărește.
 
-- **Frecvență adaptivă:**
-  - Produsele volatile sau urmărite de mulți utilizatori: la 2–4 ore.
-  - Produsele stabile: o dată pe zi.
-  - Mai des în săptămânile dinaintea marilor campanii.
-  - După eșecuri: backoff de 1h, apoi 4h, apoi 24h. Dacă primești 404 de mai multe ori, produsul devine `unavailable`.
+De făcut:
 
-- **Cozi separate per domeniu, plus una pentru Playwright.** Un site blocat sau un browser lent nu oprește restul.
-
-- **Idempotență:** jobul primește `jobId: scrape:{productId}`. BullMQ nu adaugă un al doilea job cu același ID cât timp primul așteaptă sau rulează.
-
-- **Coadă prioritară** pentru produsele abia adăugate (`priority: 1`): utilizatorul vede primul preț în câteva secunde. Frontend-ul arată deja stările „În coadă → Se citește prețul → Gata”.
-
-- **Alerte:**
-  - Se evaluează imediat după salvarea observației.
-  - Condiții: orice scădere (opțional, de cel puțin X%), preț sub o țintă, revenire în stoc.
-  - Anti-spam: `alerts_sent` e unic pe perechea (watch, observație). Plus un cooldown de 24h per watch, cu excepția cazului în care prețul scade sub ultimul preț notificat.
-
-- **Joburi de noapte:** refresh la `price_daily`, recalcularea verdictelor, ștergerea înregistrărilor vechi din `scrape_attempts`.
-
-- **Monitorizare:**
-  - Bull Board pentru cozi.
-  - O pagină internă cu rata de succes per magazin în ultimele 24h, calculată din `scrape_attempts`.
-  - Sentry pentru excepții.
+- **Alerte**, evaluate imediat după salvarea prețului zilei:
+  - reguli: orice scădere (cu prag minim opțional), sub un preț țintă, revine în stoc;
+  - orele de liniște din setări (mesajele se amână, nu se pierd);
+  - anti-spam: `alerts_sent` unic pe (watch, zi) și cooldown de 24h, cu excepția cazului în care prețul coboară sub ultimul notificat;
+  - canale: email prin Resend/Brevo în locul `consoleMailer`; Telegram prin bot (@BotFather, token în `.env`).
+- **Verdictele noaptea**, salvate, ca lista de produse să nu le recalculeze la fiecare cerere.
+- **Monitorizare:** pagina internă de health în frontend (API-ul există), Sentry pentru excepții.
 
 ---
 
 ## 5. Detectarea reducerilor false
 
-**Baza legală:** Directiva Omnibus (art. 6a din Directiva 98/6/CE, transpusă și în România) cere ca, la anunțul unei reduceri, prețul de referință să fie cel mai mic preț din ultimele 30 de zile **dinaintea reducerii**. Detectorul tău merge mai departe: compară și cu prețul de acum 1–3 luni. Așa prinde și trucul legal de a crește prețul cu peste 30 de zile înainte de Black Friday.
+**Baza legală:** Directiva Omnibus (art. 6a din Directiva 98/6/CE, transpusă și în România) cere ca, la anunțul unei reduceri, prețul de referință să fie cel mai mic preț din ultimele 30 de zile **dinaintea reducerii**. Detectorul merge mai departe: compară și cu prețul de acum 1–3 luni. Așa prinde și trucul legal de a crește prețul cu peste 30 de zile înainte de Black Friday.
 
 **Ferestrele pornesc de la prima zi a reducerii, nu de la azi.** Altfel, după câteva zile de reducere, minimul pe ultimele 30 de zile ar include chiar prețul redus, iar orice reducere reală ar ieși „falsă”. Prima zi a reducerii (`since`) e prima dintre zilele consecutive cu preț tăiat, mergând înapoi de azi (maximum 60).
 
@@ -224,70 +172,59 @@ function computeVerdict(history: PricePoint[], today: string): Verdict | null {
 }
 ```
 
-Zilele fără stoc nu se numără ca date.
+Zilele fără stoc nu se numără ca date. Magazinele care nu publică prețul tăiat (Elefant, epantofi, JYSK) nu pot avea verdict: pagina spune asta explicit.
 
 **Exemplu:** un produs costă 2.000 lei din august, crește la 2.500 pe 20 octombrie, iar de Black Friday apare „−20%” la 2.000. Verdictul e `UMFLATA`: anunțat −20%, real 0%.
 
-**Afișare:** detaliile contează la fel de mult ca verdictul. Pagina produsului arată deja:
-
-- graficul cu banda celor 30 de zile dinaintea reducerii și linia prețului „normal”;
-- diferența față de prețul normal, nu față de prețul tăiat;
-- o propoziție de explicație, de exemplu:
-
-> Prețul a fost crescut înainte de reducere. Magazinul anunță −20%, dar față de prețul de acum 1–3 luni diferența e 0%.
+**Afișare** (gata): graficul cu banda celor 30 de zile dinaintea reducerii și linia prețului „normal”, diferența față de prețul normal, o propoziție de explicație.
 
 **Validare:**
 
-- Seriile sintetice cu verdictul cunoscut există deja (`apps/web/src/mocks/series.ts`) și sunt teste:
-  - preț constant, apoi scădere reală;
-  - preț umflat 6 săptămâni, apoi „reducere”;
-  - preț crescut 2 săptămâni, apoi readus;
-  - procent anunțat mult peste cel real;
-  - istoric prea scurt;
-  - goluri în date (fără stoc).
-- După prima campanie reală verifici manual 20–30 de cazuri.
-- Parametrii (30/90 de zile, 10%, de 2 ori) îi calibrezi pe date reale. Sunt toți în `VERDICT_THRESHOLDS`.
+- Seriile sintetice cu verdict cunoscut (`packages/shared/src/demo.ts`) sunt teste și alimentează contul demo.
+- După prima campanie reală (reducerile de ianuarie) verifici manual 20–30 de cazuri.
+- Parametrii (30/90 de zile, 10%, de 2 ori) se calibrează pe date reale; sunt toți în `VERDICT_THRESHOLDS`.
 
 ---
 
 ## 6. API și frontend
 
-Frontend-ul (`apps/web`) e construit și rulează pe un API simulat cu MSW. Contractul e cel din `packages/shared/src/schemas.ts`; API-ul real trebuie doar să răspundă la aceleași rute:
+Contractul e în `packages/shared/src/schemas.ts`. API-ul real și mock-urile MSW răspund la aceleași rute:
 
-- `GET /api/products`, `POST /api/products {url}`: canonicalizare, deduplicare (409 cu `existingId`), scrape prioritar.
-- `GET /api/products/:id`: produsul cu istoricul zilnic și verdictul.
-- `POST /api/products/:id/refresh`, `DELETE /api/products/:id`.
-- `GET /api/watches`, `PUT /api/watches`, `PATCH /api/watches/:id`, `DELETE /api/watches/:id`.
-- `GET /api/channels/telegram`, `POST /api/channels/telegram/link|confirm|unlink`.
+- **Conturi:** `/api/me` (GET, PATCH, DELETE), `/api/auth/register|login|demo|logout|forgot|reset`, `/api/me/password|settings|stats|export`.
+- **Produse:** `GET/POST /api/products`, `GET/DELETE /api/products/:id` (orice produs se poate vedea cu cont; `tracked: false` când nu-l urmărești), `POST /api/products/open` (pagina unui produs din catalog, fără să-l urmărești; cel mult 60 de produse noi pe oră pe cont), `POST /api/products/:id/refresh` (cel mult o dată la 5 minute), `GET /api/preview?url=` (titlu, preț și mărimi pentru un link lipit), `GET /api/search?q=` (produsele urmărite, apoi catalogul din sitemap-uri; marcate `source: "catalog"`, fără preț), `GET /api/showcase`.
+- **Alerte:** `GET/PUT /api/watches`, `PATCH/DELETE /api/watches/:id`, `/api/channels/telegram[/link|confirm|unlink]`.
+- **Intern:** `GET /api/stores/health` (și mărimea catalogului), `POST /api/admin/collect`, `POST /api/admin/catalog/refresh`.
 
-Când API-ul real pornește, setezi `VITE_API_URL` și mock-urile se opresc.
+Pagini: acasă (vitrina pentru vizitatori, lista proprie pentru cei conectați), căutare cu filtre `/cautare` (magazin, mărime, sortare, reducere), detaliul produsului (grafic, verdict, prețul în fiecare magazin, alertă), alerte, profil (setări, mărimi, statistici, export, ștergere), conectare și cont nou.
 
-Pagini: lista de produse, detaliul produsului (grafic, verdict, explicație, alertă), alertele și canalul Telegram. Urmează: pagina internă de health per magazin și autentificarea.
+**Lipsesc în frontend:** pagina „Ai uitat parola?” (`/resetare-parola?token=…`, API-ul e gata), pagina de health per magazin, paginile legale.
 
 ---
 
 ## 7. Faze
 
-| Faza | Ce livrezi | E gata când |
+| Faza | Ce livrezi | Stare |
 |---|---|---|
-| ✓ | Frontend pe date simulate, scheme Zod comune, detectorul de reduceri cu teste | `npm run dev`, `npm test` și `npm run build` trec |
-| 0 (1–2 zile) | Docker Compose (Postgres, Redis), `packages/db` cu Drizzle și migrații, schelet `apps/api` și `apps/worker` | API-ul și workerul pornesc și văd baza de date |
-| 1 (săpt. 1) | Primul adapter (vezi riscurile: probabil Altex), CLI `scrape <url>`, teste pe fixture-uri, salvare în DB | Colectezi date pentru 50–100 de produse reale |
-| 2 (săpt. 2) | Scheduler, cozi per domeniu, rate limit, retry, circuit breaker | Rulează 48h fără intervenție, cu peste 95% succes |
-| 3 (săpt. 3) | Celelalte surse, fallback Playwright, detectare blocare, canary | Toate sursele apar în pagina de health |
-| 4 (săpt. 4) | API-ul real în locul mock-urilor | Fluxul de la URL la grafic merge cap-coadă pe date reale |
-| 5 (săpt. 5) | Alerte Telegram/email, deduplicare, cooldown | Primești alertă la o scădere reală, fără duplicate |
-| 6 (săpt. 6) | Verdicte calculate noaptea pe `price_daily`, calibrarea pragurilor | Verdictele pe date reale trec verificarea manuală |
-| 7 (săpt. 7) | Sentry, curățenie, deploy (ajunge un VPS mic), documentație | Rulează o săptămână fără supraveghere |
+| ✓ | Frontend, scheme Zod comune, detectorul de reduceri cu teste | gata |
+| ✓ | Scraper politicos cu 10 magazine, teste pe fixture-uri, test live | gata |
+| ✓ | Catalogul de căutare din sitemap-uri (~600.000 de produse, fără prețuri), index `pg_trgm` | gata |
+| ✓ | API cu conturi, produse, mărimi, alerte salvate; worker în fundal; colectare; health | gata |
+| 1 (acum) | **Colectarea:** 50–100 de produse reale din sitemap-uri, server lăsat pornit | de pornit; fiecare zi pierdută e istoric pierdut |
+| 2 | Teste API: conturi, CSRF, resetare parolă, doi utilizatori pe același produs, alerte | de făcut |
+| 3 | Trimiterea alertelor: evaluare, ore de liniște, deduplicare, email + Telegram | de făcut |
+| 4 | Canary zilnic, HTML-ul eșecurilor salvat, pagina de health în frontend, pagina de resetare a parolei | de făcut |
+| 5 | Verdicte salvate noaptea, calibrarea pragurilor pe reducerile de ianuarie | după ~30–90 de zile de date |
+| 6 | Mai multe surse: cereri de acces fără comision (Altex, eMAG etc.), magazine noi care permit scraping-ul (Hornbach, după termeni); prețul în alte magazine după GTIN | cererile se pot trimite acum |
+| 7 | Găzduire (VPS cu Docker, Postgres, HTTPS, `SECURE_COOKIES=1`, `DEMO_ACCOUNT=0`, backup), Sentry, pagini legale | înainte de lansare |
 
 ---
 
 ## 8. Riscuri
 
-- **Termenii de utilizare:**
-  - **eMAG:** termenii (punctul 4.2 j) interzic extragerea automată a conținutului. Alternativa curată sunt feed-urile de afiliere (de exemplu, Profitshare), care dau prețurile cu acordul magazinului. Decizia între scraping și feed e încă deschisă.
-  - **Altex:** termenii nu au o clauză explicită despre scraping, dar interzic „utilizarea abuzivă” (5.1.1). `robots.txt` permite paginile de produs și interzice `/cauta/`. E candidatul cel mai bun pentru primul adapter, cu volum mic.
-  - **Amazon** interzice scraping-ul; vezi 3.5.
-  - Peste tot: volum mic, fără ocolirea CAPTCHA-urilor, fără republicarea în masă a datelor, imaginilor sau descrierilor. Pentru un produs public ai nevoie de API-uri oficiale sau de acorduri.
-- **Schimbări de layout:** le acoperă ordinea strategiilor de extragere, fixture-urile și canary-ul.
-- **Lipsa istoricului:** fără 30–90 de zile de date, detectorul răspunde `DATE_INSUFICIENTE`. De asta colectarea pornește din faza 1, ca să ai date pentru reducerile de Crăciun și ianuarie.
+- **Termeni și drept:** Tagwatch va fi folosit comercial, deci contează și dreptul „sui generis” asupra bazelor de date (Directiva 96/9, Legea 8/1996). Înainte de lansare: avocat, plus acord scris unde se poate (fără afiliere). Peste tot: volum mic, fără ocolirea blocărilor, fără republicarea datelor, imaginilor (pozele se afișează doar prin link, de pe serverul magazinului) sau descrierilor.
+- **Acoperire mai mică fără afilieri:** eMAG, Amazon și alții pot lipsi mult timp. Compensăm cu magazinele care permit citirea, cu căutarea în cataloagele lor și cu cereri directe de acces.
+- **Blocări tehnice:** multe magazine (Altex, PC Garage, Dr. Max etc.) blochează roboții chiar dacă termenii permit. Răspunsul e cererea de acces, nu ocolirea.
+- **Schimbări de layout:** le acoperă ordinea strategiilor de extragere, fixture-urile și canary-ul (încă neimplementat).
+- **Date lipsă pe magazin:** fără preț tăiat nu există verdict; fără stoc publicat, stocul apare „Nu există date”.
+- **Lipsa istoricului:** fără 30–90 de zile de date, detectorul răspunde `DATE_INSUFICIENTE`. De asta colectarea e faza următoare.
+- **Un singur proces:** API-ul și worker-ul cad împreună. La volumul actual e acceptabil; separăm worker-ul dacă crește volumul sau dacă scraper-ul încetinește API-ul.

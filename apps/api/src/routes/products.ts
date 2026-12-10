@@ -1,6 +1,7 @@
 import { adapterFor, BlockedError, scrapeProduct } from "@tagwatch/scraper";
 import {
   AddProductInput,
+  OpenProductInput,
   addDays,
   parseProductUrl,
   STORE_DATA,
@@ -17,11 +18,12 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser, type AppDeps } from "../app.ts";
-import { products, userProducts, watches } from "../db/schema.ts";
+import { catalogItems, products, userProducts, watches } from "../db/schema.ts";
 import { asSearchResult, detail, formatVariant, historyFor, summaries, type ProductRow } from "../products.ts";
 import { newId } from "../security.ts";
 import { MINUTE, todayRo } from "../time.ts";
 import { DEMO_USER_ID } from "./account.ts";
+import { searchWords } from "../catalog.ts";
 
 /** Litere mici, fără diacritice (inclusiv ş/ţ cu sedilă). Aceeași transformare ca `translate` din căutare. */
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
@@ -36,6 +38,9 @@ const STORE_NAME: Record<StoreCode, string> = {
   aboutyou: "About You",
   epantofi: "epantofi",
   jysk: "JYSK",
+  ozone: "Ozone",
+  f64: "f64",
+  mobexpert: "Mobexpert",
 };
 
 /** O verificare cerută de utilizator nu pleacă mai des de atât: magazinul nu trebuie încărcat degeaba. */
@@ -48,6 +53,35 @@ async function trackedRows(deps: AppDeps, userId: string, productId?: string) {
     .innerJoin(products, eq(products.id, userProducts.productId))
     .where(productId ? and(eq(userProducts.userId, userId), eq(products.id, productId)) : eq(userProducts.userId, userId))
     .orderBy(desc(userProducts.addedAt));
+}
+
+/**
+ * Notează deschiderea unui produs neurmărit; dacă n-are o citire din ultimele ~20 de ore, îl pune primul la citit.
+ * Worker-ul citește produsele deschise în ultima zi, deci prețul vine în câteva secunde.
+ */
+async function markViewed(deps: AppDeps, p: ProductRow): Promise<ProductRow> {
+  const now = new Date();
+  const stale = !p.lastCheckedAt || now.getTime() - p.lastCheckedAt.getTime() > 20 * 60 * MINUTE;
+  const readNow = !p.demo && stale && (p.state === "queued" || p.state === "done" || p.state === "failed") && p.nextCheckAt > now;
+  const [row] = await deps.db
+    .update(products)
+    .set(readNow ? { viewedAt: now, nextCheckAt: now } : { viewedAt: now })
+    .where(eq(products.id, p.id))
+    .returning();
+  if (!p.demo) deps.worker.kick();
+  return row ?? p;
+}
+
+/** Câte produse noi poate deschide un cont pe oră (fiecare e o cerere la magazin). */
+const OPEN_PER_HOUR = 60;
+const opened = new Map<string, number[]>();
+function openBudget(userId: string): boolean {
+  const now = Date.now();
+  const recent = (opened.get(userId) ?? []).filter((t) => now - t < 60 * MINUTE);
+  if (recent.length >= OPEN_PER_HOUR) return false;
+  recent.push(now);
+  opened.set(userId, recent);
+  return true;
 }
 
 export async function listFor(deps: AppDeps, userId: string): Promise<ProductSummary[]> {
@@ -128,14 +162,62 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     }
     // Produsele din vitrină se pot deschide de oricine.
     const [shown] = await db.select().from(products).where(and(eq(products.id, req.params.id), eq(products.showcase, true))).limit(1);
-    if (shown) return detail(db, shown, shown.createdAt, req.user?.id ?? null);
+    if (shown && !req.user) return detail(db, shown, shown.createdAt, null);
     if (!req.user) return reply.code(401).send({ error: "Conectează-te ca să continui." });
-    return reply.code(404).send({ error: "Produsul nu există." });
+    // Orice alt produs se poate vedea cu cont, fără să-l urmărești: prețul și istoricul sunt ale magazinului, nu ale cuiva.
+    const [any] = await db.select().from(products).where(eq(products.id, req.params.id)).limit(1);
+    if (!any || (any.demo && req.user.id !== DEMO_USER_ID)) return reply.code(404).send({ error: "Produsul nu există." });
+    const viewed = await markViewed(deps, any);
+    return { ...(await detail(db, viewed, viewed.createdAt, req.user.id)), tracked: false };
   });
 
   /**
-   * Căutarea după nume, în produsele pe care le urmărește deja cineva (fără index de magazin).
-   * `all=1`: toate rezultatele, pentru pagina cu filtre; altfel primele 8.
+   * Pagina unui produs pe care nu-l urmărești (din catalog): îl creăm dacă nu există, fără să-l legăm de cont,
+   * și îl citim acum dacă n-are preț recent. Întoarce ID-ul paginii.
+   */
+  app.post("/products/open", async (req, reply) => {
+    const me = requireUser(req, reply);
+    if (!me) return;
+    const body = OpenProductInput.safeParse(req.body);
+    if (!body.success) return reply.code(422).send({ error: "Alege un produs din căutare." });
+    const parsed = parseProductUrl(body.data.url);
+    if (!parsed || !adapterFor(parsed.canonicalUrl)) {
+      return reply.code(422).send({ error: "Linkul nu pare o pagină de produs dintr-un magazin pe care îl putem verifica." });
+    }
+    let [product] = await db
+      .select()
+      .from(products)
+      .where(and(eq(products.store, parsed.store), eq(products.externalId, parsed.externalId)))
+      .limit(1);
+    if (!product) {
+      // Fiecare produs nou înseamnă o cerere la magazin: limităm câte poate deschide un cont pe oră.
+      if (!openBudget(me.id)) return reply.code(429).send({ error: "Ai deschis multe produse noi. Mai încearcă peste puțin timp." });
+      const [fromCatalog] = await db
+        .select({ title: catalogItems.title, imageUrl: catalogItems.imageUrl })
+        .from(catalogItems)
+        .where(and(eq(catalogItems.store, parsed.store), eq(catalogItems.externalId, parsed.externalId)))
+        .limit(1);
+      [product] = await db
+        .insert(products)
+        .values({
+          id: newId("p"),
+          store: parsed.store,
+          externalId: parsed.externalId,
+          url: parsed.canonicalUrl,
+          title: fromCatalog?.title ?? (body.data.title?.trim() || titleFromUrl(parsed.canonicalUrl) || "Produs nou"),
+          imageUrl: fromCatalog?.imageUrl ?? null,
+          currency: parsed.store === "amazon" ? "EUR" : "RON",
+        })
+        .onConflictDoUpdate({ target: [products.store, products.externalId], set: { url: sql`excluded.url` } })
+        .returning();
+    }
+    await markViewed(deps, product!);
+    return { id: product!.id };
+  });
+
+  /**
+   * Căutarea după nume: întâi produsele pe care le urmărește deja cineva (cu preț), apoi catalogul din sitemap-urile
+   * magazinelor (fără preț până îl urmărește cineva). `all=1`: toate rezultatele, pentru pagina cu filtre; altfel primele 8.
    */
   app.get<{ Querystring: { q?: string; all?: string } }>("/search", async (req, reply) => {
     const me = requireUser(req, reply);
@@ -160,7 +242,44 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
       .limit(req.query.all === "1" ? 200 : 8);
     const today = todayRo();
     const history = await historyFor(db, found.map((p) => p.id), addDays(today, -7));
-    return found.map((p) => asSearchResult(p, history.get(p.id)!.at(-1)));
+    const tracked = found.map((p) => asSearchResult(p, history.get(p.id)!.at(-1)));
+
+    const limit = req.query.all === "1" ? 200 : 8;
+    if (tracked.length >= limit) return tracked;
+    // În catalog căutăm începutul cuvintelor („lego” găsește „LEGO Technic”, nu „Elegoo”), cu indexul de trigrame.
+    const catalogWords = words.flatMap(searchWords).slice(0, 6);
+    if (!catalogWords.length) return tracked;
+    const fromCatalog = await db
+      .select()
+      .from(catalogItems)
+      .where(
+        and(
+          ...catalogWords.map((w) => sql`${catalogItems.search} like ${`% ${w}%`}`),
+          stores.length ? inArray(catalogItems.store, stores) : undefined,
+        ),
+      )
+      // Titlurile scurte potrivesc de obicei mai bine („casti” → „Căști X”, nu „Suport pentru căști X Y Z”).
+      .orderBy(sql`length(${catalogItems.title})`)
+      .limit(limit);
+    // Ce a apărut deja mai sus, cu preț, nu se repetă.
+    const shown = new Set(tracked.map((r) => `${r.store}:${r.externalId}`));
+    const catalogResults: SearchResult[] = fromCatalog
+      .filter((c) => !shown.has(`${c.store}:${c.externalId}`))
+      .slice(0, limit - tracked.length)
+      .map((c) => ({
+      store: c.store,
+      externalId: c.externalId,
+      url: c.url,
+      title: c.title,
+      priceBani: null,
+      currency: c.store === "amazon" ? "EUR" : "RON",
+      imageUrl: c.imageUrl,
+      category: null,
+      color: null,
+      listPriceBani: null,
+      source: "catalog",
+    }));
+    return [...tracked, ...catalogResults];
   });
 
   /** Ce știm despre un link lipit înainte de a-l urmări: titlul, prețul și mărimile. Citește pagina acum. */
@@ -182,7 +301,7 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
             title: r.product.title,
             priceBani: r.product.inStock === false ? null : r.product.priceBani,
             currency: parsed.store === "amazon" ? "EUR" : "RON",
-            imageUrl: null,
+            imageUrl: r.product.imageUrl ?? null,
             variants:
               r.product.variants.length > 1
                 ? r.product.variants.map((v) => ({ label: v.label, url: v.url ?? parsed.canonicalUrl, priceBani: v.priceBani, inStock: v.inStock }))

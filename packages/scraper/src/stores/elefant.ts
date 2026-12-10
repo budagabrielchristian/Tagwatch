@@ -42,6 +42,11 @@ export const elefant: StoreAdapter = {
     // Butonul „Adaugă în coș” al formularului principal apare doar când produsul se poate cumpăra.
     const inStock = /data-testing-id="addToCartButton"/.test(html);
 
+    // Pagina n-are JSON-LD sau og:image: poza principală are în nume ID-ul produsului („<id>_1.jpeg”).
+    const imageUrl = id
+      ? (html.match(new RegExp(`https://media\\.elefant\\.ro/mnresize/1000/-/[^"'\\s]*${id}_1\\.(?:jpe?g|png|webp)`, "i"))?.[0] ?? null)
+      : null;
+
     return finish({
       store: "elefant",
       externalId: id,
@@ -54,6 +59,7 @@ export const elefant: StoreAdapter = {
       sku: id,
       variant: null,
       variants: [],
+      imageUrl,
     });
   },
 };

@@ -161,6 +161,17 @@ export const handlers = [
     return HttpResponse.json(result.product, { status: 201 });
   })),
 
+  /** Pagina unui produs neurmărit. Fără server n-avem prețul lui, deci se deschid doar cele urmărite. */
+  http.post("/api/products/open", guarded(async ({ request }) => {
+    await fast();
+    const body = (await request.json()) as { url?: string };
+    const parsed = parseProductUrl(body.url ?? "");
+    const p = parsed && db.list().find((x) => x.store === parsed.store && x.externalId === parsed.externalId);
+    return p
+      ? HttpResponse.json({ id: p.id })
+      : HttpResponse.json({ error: "Fără server, poți deschide doar produsele pe care le urmărești." }, { status: 422 });
+  })),
+
   http.post("/api/products/:id/refresh", guarded(async ({ params }) => {
     await fast();
     const p = db.refresh(String(params.id));

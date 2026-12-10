@@ -110,6 +110,8 @@ export function baseProduct(
   const offer = options.pick ? options.pick(offers) : offerForUrl(offers, url);
   const priceBani = options.priceBani ?? offer?.priceBani ?? null;
   if (!offer || priceBani === null) throw new ParseError(store, url, "pagina nu are preț în datele structurate");
+  // Unele magazine pun 0 la produsele fără preț afișat (de obicei epuizate): nu e un preț real.
+  if (priceBani <= 0) throw new ParseError(store, url, "produsul nu are preț afișat (0)");
 
   const title = cleanTitle(options.title ?? offer.name ?? offer.groupName ?? metaContent(html, "og:title") ?? "");
   if (!title) throw new ParseError(store, url, "pagina nu are titlu");

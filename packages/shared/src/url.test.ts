@@ -39,6 +39,9 @@ describe("parseProductUrl", () => {
     ["https://www.aboutyou.ro/p/marca/sneaker-test-32191359", "aboutyou", "32191359", "https://www.aboutyou.ro/p/marca/sneaker-test-32191359"],
     ["https://epantofi.ro/p/cizme-test-negru-5907964614111", "epantofi", "5907964614111", "https://epantofi.ro/p/cizme-test-negru-5907964614111"],
     ["https://jysk.ro/baie/prosoape/prosop-baie-test-50x100", "jysk", "prosop-baie-test-50x100", "https://jysk.ro/baie/prosoape/prosop-baie-test-50x100"],
+    ["https://ozone.ro/product/laptop-test-16gb?utm_source=x", "ozone", "laptop-test-16gb", "https://www.ozone.ro/product/laptop-test-16gb/"],
+    ["https://www.f64.ro/obiectiv-test-105mm/p?skuId=1", "f64", "obiectiv-test-105mm", "https://www.f64.ro/obiectiv-test-105mm/p"],
+    ["https://www.mobexpert.ro/products/900100?variant=79", "mobexpert", "900100", "https://mobexpert.ro/products/900100"],
   ])("%s", (url, store, externalId, canonicalUrl) => {
     expect(parseProductUrl(url)).toEqual({ store, externalId, canonicalUrl });
   });
@@ -54,6 +57,9 @@ describe("parseProductUrl", () => {
     "https://www.aboutyou.ro/c/femei/pantofi-20208",
     "https://epantofi.ro/c/femei",
     "https://jysk.ro/baie/prosoape",
+    "https://www.ozone.ro/laptopuri/",
+    "https://www.f64.ro/foto",
+    "https://mobexpert.ro/collections/canapele",
     "https://www.example.com/pd/ABC/",
   ])("nu e un produs: %s", (url) => {
     expect(parseProductUrl(url)).toBeNull();
@@ -64,6 +70,7 @@ describe("titleFromUrl", () => {
   it("face un titlu provizoriu din slug, fără cod", () => {
     expect(titleFromUrl("https://altex.ro/casti-wireless-demo-negru/cpd/D1/")).toBe("Casti wireless demo negru");
     expect(titleFromUrl("https://www.forit.ro/aspirator-vertical-test-bp602303")).toBe("Aspirator vertical test");
+    expect(titleFromUrl("https://www.forit.ro/memorie-usb-adata-c008-16gb-bp2121")).toBe("Memorie usb adata c008 16gb");
   });
 
   it("întoarce null când nu există slug", () => {

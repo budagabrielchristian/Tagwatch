@@ -4,8 +4,11 @@ import { aboutyou } from "../src/stores/aboutyou.ts";
 import { carrefour } from "../src/stores/carrefour.ts";
 import { elefant } from "../src/stores/elefant.ts";
 import { epantofi } from "../src/stores/epantofi.ts";
+import { f64 } from "../src/stores/f64.ts";
 import { jysk } from "../src/stores/jysk.ts";
+import { mobexpert } from "../src/stores/mobexpert.ts";
 import { notino } from "../src/stores/notino.ts";
+import { ozone } from "../src/stores/ozone.ts";
 import {
   ABOUTYOU,
   CARREFOUR,
@@ -14,10 +17,16 @@ import {
   ELEFANT_URL,
   EPANTOFI,
   EPANTOFI_SIZES,
+  F64,
+  F64_OUT_NO_DISCOUNT,
   JYSK,
   JYSK_CATEGORY,
+  MOBEXPERT,
+  MOBEXPERT_ZERO,
   NOTINO,
   NOTINO_NOT_STRUCK,
+  OZONE,
+  OZONE_NO_PRP,
 } from "./fixtures-more.ts";
 
 describe("recunoașterea linkurilor", () => {
@@ -29,6 +38,9 @@ describe("recunoașterea linkurilor", () => {
     ["https://epantofi.ro/p/cizme-de-cauciuc-hunter-negru-5907964614111", "epantofi", "5907964614111"],
     ["https://jysk.ro/baie/prosoape/prosop-baie-malung-50x100-bej", "jysk", "prosop-baie-malung-50x100-bej"],
     [ELEFANT_URL, "elefant", "7ab346e8-f0e0-4432-9a6c-23512697b198"],
+    ["https://www.ozone.ro/product/laptop-hp-250r-g9-16gb/", "ozone", "laptop-hp-250r-g9-16gb"],
+    ["https://www.f64.ro/sigma-105mm-f-2-8-macro/p", "f64", "sigma-105mm-f-2-8-macro"],
+    ["https://mobexpert.ro/products/900100?variant=7931729248316", "mobexpert", "900100"],
   ])("%s", (url, store, id) => {
     const m = adapterFor(url);
     expect(m?.adapter.id).toBe(store);
@@ -43,6 +55,9 @@ describe("recunoașterea linkurilor", () => {
     "https://jysk.ro/baie/prosoape",
     "https://www.elefant.ro/list/jucarii-copii-bebe",
     "https://www.elefant.ro/search?SearchTerm=joc",
+    "https://www.ozone.ro/laptopuri-calculatoare-si-monitoare/laptopuri/",
+    "https://www.f64.ro/foto/obiective",
+    "https://mobexpert.ro/collections/canapele",
   ])("nu ia drept produs %s", (url) => {
     expect(adapterFor(url)).toBeNull();
   });
@@ -140,9 +155,58 @@ describe("Elefant", () => {
 
   it("fără buton de cumpărare nu e în stoc; prețul vine din datele paginii", () => {
     expect(elefant.parse(ELEFANT_UNAVAILABLE, ELEFANT_URL)).toMatchObject({ priceBani: 12050, inStock: false });
+    // Poza principală e cea cu ID-ul produsului în nume, nu prima poză din pagină.
+    expect(elefant.parse(ELEFANT, ELEFANT_URL).imageUrl).toBe(
+      "https://media.elefant.ro/mnresize/1000/-/is/product-images/cartero/7ab346e8/f0e0/4432/9a6c/23512697b198/7ab346e8-f0e0-4432-9a6c-23512697b198_1.jpeg",
+    );
   });
 
   it("refuză o pagină a altui produs", () => {
     expect(() => elefant.parse(ELEFANT, ELEFANT_URL.replace("7ab346e8", "00000000"))).toThrow(/altui produs/);
+  });
+});
+
+describe("Ozone", () => {
+  const url = "https://www.ozone.ro/product/laptop-test-16gb/";
+  it("ia „PRP” al produsului paginii, nu al altui card", () => {
+    expect(ozone.parse(OZONE, url)).toMatchObject({ externalId: "laptop-test-16gb", priceBani: 370999, listPriceBani: 413499, inStock: true });
+  });
+  it("fără PRP nu există preț tăiat", () => {
+    expect(ozone.parse(OZONE_NO_PRP, url).listPriceBani).toBeNull();
+  });
+});
+
+describe("f64", () => {
+  const url = "https://www.f64.ro/obiectiv-test-105mm/p";
+  it("citește stocul din oferta interioară și prețul tăiat din datele aplicației", () => {
+    expect(f64.parse(F64, url)).toMatchObject({ title: "Obiectiv Test 105mm F2.8", priceBani: 234999, listPriceBani: 259999, inStock: true });
+  });
+  it("fără stoc și fără reducere", () => {
+    expect(f64.parse(F64_OUT_NO_DISCOUNT, url)).toMatchObject({ inStock: false, listPriceBani: null });
+  });
+});
+
+describe("Mobexpert", () => {
+  const url = "https://mobexpert.ro/products/900100";
+  it("ia compare_at_price al produsului (în bani), nu al altui produs", () => {
+    expect(mobexpert.parse(MOBEXPERT, url)).toMatchObject({ priceBani: 249900, listPriceBani: 319900, inStock: true });
+  });
+  it("un preț 0 dă eroare, nu un produs gratuit", () => {
+    expect(() => mobexpert.parse(MOBEXPERT_ZERO, url)).toThrow(ParseError);
+  });
+});
+
+describe("poza produsului (doar adresa)", () => {
+  it("o ia din JSON-LD (text, listă sau ImageObject), altfel din og:image, doar https", async () => {
+    const { productImage } = await import("../src/index.ts");
+    const ld = (image: unknown) =>
+      `<script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "X", image, offers: { price: "1" } })}</script>`;
+    const page = "https://www.forit.ro/x-bp1";
+    expect(productImage(ld("https://cdn.example.ro/a.jpg"), page)).toBe("https://cdn.example.ro/a.jpg");
+    expect(productImage(ld(["//cdn.example.ro/b.jpg", "https://cdn.example.ro/c.jpg"]), page)).toBe("https://cdn.example.ro/b.jpg");
+    expect(productImage(ld({ "@type": "ImageObject", contentUrl: "/media/d.jpg" }), page)).toBe("https://www.forit.ro/media/d.jpg");
+    expect(productImage(`<meta property="og:image" content="http://cdn.example.ro/e.jpg">`, page)).toBe("https://cdn.example.ro/e.jpg");
+    expect(productImage(`<meta property="og:image" content="javascript:alert(1)">`, page)).toBeNull();
+    expect(productImage("<html></html>", page)).toBeNull();
   });
 });

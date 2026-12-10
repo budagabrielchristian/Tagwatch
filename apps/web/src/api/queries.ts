@@ -208,3 +208,8 @@ export function useTelegramAction() {
     onSuccess: (data) => qc.setQueryData(keys.telegram, data),
   });
 }
+
+/** Deschide pagina unui produs fără să-l urmărești (din catalog): serverul îl creează dacă trebuie și îi citește prețul. */
+export function useOpenProduct() {
+  return useMutation({ mutationFn: (input: { url: string; title?: string }) => api.openProduct(input) });
+}

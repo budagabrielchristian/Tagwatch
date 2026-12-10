@@ -10,9 +10,10 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useSettings } from "@/api/auth";
-import { productKey, useAddProduct, useProducts, useSearchAll } from "@/api/queries";
+import { productKey, useAddProduct, useOpenProduct, useProducts, useSearchAll } from "@/api/queries";
 import { inputClass } from "@/components/TextField";
 import { SizePicker, sizeKey, type SearchPick } from "@/components/ProductSearch";
+import { ProductPhoto } from "@/components/ProductPhoto";
 import { STORE_NAME } from "@/components/StoreChip";
 import { Switch } from "@/components/Switch";
 import { cn } from "@/lib/cn";
@@ -463,6 +464,7 @@ function PriceRange({ min, max, onChange }: { min: number | null; max: number | 
 function ResultCard({ r, sizes, query }: { r: SearchResult; sizes: string[]; query: string }) {
   const navigate = useNavigate();
   const add = useAddProduct();
+  const openProduct = useOpenProduct();
   const { data: products } = useProducts();
   const [picking, setPicking] = useState(false);
   const tracked = useMemo(() => new Map((products ?? []).map((p) => [productKey(p), p.id])), [products]);
@@ -492,23 +494,33 @@ function ResultCard({ r, sizes, query }: { r: SearchResult; sizes: string[]; que
   const directKey = direct ? sizeKey(direct.url) : null;
   const openId = trackedId ?? (directKey ? tracked.get(directKey) : undefined);
 
+  // Pagina produsului se poate deschide și fără să-l urmărești.
+  const view = () => {
+    if (trackedId) return navigate(`/p/${trackedId}`);
+    if (openProduct.isPending) return;
+    openProduct.mutate(
+      { url: r.url, title: r.title },
+      { onSuccess: ({ id }) => navigate(`/p/${id}`), onError: (e) => toast.error(e.message) },
+    );
+  };
+
   return (
     <li className="flex flex-col">
       <article className="group flex flex-1 flex-col rounded-[20px] border border-line bg-surface p-2 transition-[translate,border-color] duration-200 pointer-fine:hover:-translate-y-0.5 pointer-fine:hover:border-line-strong">
-        <div className="aspect-[4/3] overflow-hidden rounded-xl bg-surface-2">
-          {r.imageUrl ? (
-            <img
-              src={r.imageUrl}
-              alt=""
-              loading="lazy"
-              data-source="stand-in"
-              className="h-full w-full object-cover transition-transform duration-[400ms] ease-out group-hover:scale-[1.03]"
-            />
-          ) : (
-            <span className="photo-empty flex h-full w-full items-center justify-center font-mono text-sm text-ink-2">
-              {STORE_NAME[r.store]}
-            </span>
-          )}
+        <div
+          className={cn("aspect-[4/3] cursor-pointer overflow-hidden rounded-xl bg-surface-2", openProduct.isPending && "animate-pulse")}
+          onClick={view}
+          aria-hidden="true"
+        >
+          <ProductPhoto
+            src={r.imageUrl}
+            className="transition-transform duration-[400ms] ease-out group-hover:scale-[1.03]"
+            fallback={
+              <span className="photo-empty flex h-full w-full items-center justify-center font-mono text-sm text-ink-2">
+                {STORE_NAME[r.store]}
+              </span>
+            }
+          />
         </div>
         <div className="flex flex-1 flex-col px-2 pb-2 pt-3">
           <p className="text-[13px] font-medium text-ink-2">
@@ -516,7 +528,16 @@ function ResultCard({ r, sizes, query }: { r: SearchResult; sizes: string[]; que
             {r.category && <> · {r.category}</>}
             {r.color && <> · {r.color}</>}
           </p>
-          <h2 className="mt-1 line-clamp-2 min-h-12 text-base font-medium leading-6 text-ink">{r.title}</h2>
+          <h2 className="mt-1 line-clamp-2 min-h-12 text-base font-medium leading-6 text-ink">
+            <button
+              type="button"
+              onClick={view}
+              disabled={openProduct.isPending}
+              className="text-left decoration-line-strong underline-offset-4 hover:underline focus-visible:underline disabled:cursor-wait"
+            >
+              {r.title}
+            </button>
+          </h2>
 
           <div className="mt-3 flex flex-wrap items-baseline gap-x-2">
             {price != null ? (
@@ -525,7 +546,7 @@ function ResultCard({ r, sizes, query }: { r: SearchResult; sizes: string[]; que
                 {formatMoney(price, r.currency)}
               </span>
             ) : (
-              <span className="text-base text-ink-2">Nu există date</span>
+              <span className="text-base text-ink-2">{r.source === "catalog" ? "Prețul îl citim când îl urmărești" : "Nu există date"}</span>
             )}
             {discount != null && matching.length === 0 && (
               <>

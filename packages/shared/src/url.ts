@@ -19,6 +19,9 @@ const HOSTS: Record<Exclude<StoreCode, "amazon">, string> = {
   aboutyou: "aboutyou.ro",
   epantofi: "epantofi.ro",
   jysk: "jysk.ro",
+  ozone: "ozone.ro",
+  f64: "f64.ro",
+  mobexpert: "mobexpert.ro",
 };
 
 function parse(raw: string): URL | null {
@@ -113,11 +116,23 @@ export function parseProductUrl(raw: string): ParsedProductUrl | null {
       if (parts.length < 3 || !/^[a-z0-9]+(-[a-z0-9]+){2,}$/.test(last)) return null;
       return { store, externalId: last, canonicalUrl: `https://jysk.ro/${parts.join("/")}` };
     }
+    case "ozone":
+      // `/product/<nume>/`, fără cod; ID-ul e numele.
+      m = clean(path).match(/^\/product\/([a-z0-9-]+)$/);
+      return m ? { store, externalId: m[1]!, canonicalUrl: `https://www.ozone.ro/product/${m[1]}/` } : null;
+    case "f64":
+      // `/<nume>/p` (VTEX)
+      m = clean(path).match(/^\/([a-z0-9-]+)\/p$/);
+      return m ? { store, externalId: m[1]!, canonicalUrl: `https://www.f64.ro/${m[1]}/p` } : null;
+    case "mobexpert":
+      // `/products/<cod>` (Shopify)
+      m = clean(path).match(/^\/products\/([a-z0-9-]+)$/);
+      return m ? { store, externalId: m[1]!, canonicalUrl: `https://mobexpert.ro/products/${m[1]}` } : null;
   }
 }
 
-/** Un titlu provizoriu din slug-ul URL-ului, afișat până vine titlul real. */
-export function titleFromUrl(raw: string): string | null {
+/** Un titlu provizoriu din slug-ul URL-ului, afișat până vine titlul real. Scurtat la `max` caractere. */
+export function titleFromUrl(raw: string, max = 70): string | null {
   const url = parse(raw);
   if (!url) return null;
   const slug = url.pathname
@@ -127,9 +142,9 @@ export function titleFromUrl(raw: string): string | null {
   if (!slug) return null;
   const words = decodeURIComponent(slug)
     .replace(/_[0-9a-f-]{36}$/i, "")
-    .replace(/-(bp)?\d{5,}$/i, "")
+    .replace(/-(bp\d+|\d{5,})$/i, "")
     .replace(/-+/g, " ")
     .trim();
-  const short = words.length > 70 ? `${words.slice(0, 70).trimEnd()}…` : words;
+  const short = words.length > max ? `${words.slice(0, max).trimEnd()}…` : words;
   return short.charAt(0).toUpperCase() + short.slice(1);
 }

@@ -6,15 +6,20 @@ import { epantofi } from "./stores/epantofi.ts";
 import { forit } from "./stores/forit.ts";
 import { itgalaxy } from "./stores/itgalaxy.ts";
 import { jysk } from "./stores/jysk.ts";
+import { f64 } from "./stores/f64.ts";
+import { mobexpert } from "./stores/mobexpert.ts";
 import { notino } from "./stores/notino.ts";
+import { ozone } from "./stores/ozone.ts";
+import { jsonLdImage } from "./jsonld.ts";
+import { metaContent } from "./stores/common.ts";
 import { ParseError, type ScrapedProduct, type StoreAdapter } from "./types.ts";
 
 export { BlockedError, DisallowedError, PoliteFetcher, DEFAULT_USER_AGENT } from "./fetcher.ts";
 export { parseRobots } from "./robots.ts";
-export { parseSitemap } from "./sitemap.ts";
+export { parseSitemap, parseSitemapEntries, type SitemapEntry } from "./sitemap.ts";
 export { discoverProducts, STORE_ORIGIN } from "./discover.ts";
 export { parseRoPrice, parseDecimalPrice } from "./money.ts";
-export { jsonLdOffers, productFromJsonLd } from "./jsonld.ts";
+export { jsonLdImage, jsonLdOffers, productFromJsonLd } from "./jsonld.ts";
 export { ParseError } from "./types.ts";
 export type { ScrapedProduct, ScraperStore, StoreAdapter } from "./types.ts";
 
@@ -22,7 +27,7 @@ export type { ScrapedProduct, ScraperStore, StoreAdapter } from "./types.ts";
  * itGalaxy blochează robotul nostru (403); parserul rămâne pentru când primim acces.
  * Ordinea nu contează: fiecare magazin recunoaște doar linkurile lui.
  */
-export const STORES: readonly StoreAdapter[] = [forit, itgalaxy, elefant, notino, carrefour, aboutyou, epantofi, jysk];
+export const STORES: readonly StoreAdapter[] = [forit, itgalaxy, elefant, notino, carrefour, aboutyou, epantofi, jysk, ozone, f64, mobexpert];
 
 /** Magazinul și ID-ul unui link de produs; null dacă nu e un magazin suportat. */
 export function adapterFor(url: string): { adapter: StoreAdapter; id: string } | null {
@@ -45,5 +50,22 @@ export async function scrapeProduct(fetcher: PoliteFetcher, url: string): Promis
   const page = await fetcher.get(url);
   if (page.status === 404 || page.status === 410) return { ok: false, reason: "gone", status: page.status };
   if (page.status >= 400) throw new ParseError(match.adapter.id, url, `răspuns ${page.status}`);
-  return { ok: true, product: match.adapter.parse(page.html, url) };
+  const product = match.adapter.parse(page.html, url);
+  return { ok: true, product: { ...product, imageUrl: product.imageUrl ?? productImage(page.html, url) } };
+}
+
+/**
+ * Adresa pozei principale: din JSON-LD, altfel din `og:image`. Păstrăm doar adresa (https, pe serverul magazinului),
+ * nu copiem poza.
+ */
+export function productImage(html: string, pageUrl: string): string | null {
+  const raw = jsonLdImage(html) ?? metaContent(html, "og:image") ?? metaContent(html, "og:image:secure_url");
+  if (!raw) return null;
+  try {
+    const u = new URL(raw.replace(/^\/\//, "https://"), pageUrl);
+    if (u.protocol === "http:") u.protocol = "https:";
+    return u.protocol === "https:" && u.href.length <= 1000 ? u.href : null;
+  } catch {
+    return null;
+  }
 }

@@ -96,11 +96,12 @@ export class PoliteFetcher {
   /**
    * Cere o pagină. Cererile la același magazin așteaptă una după alta.
    * `partialBytes`: citește doar începutul (sitemap-urile mari au zeci de MB; ne ajung primele linkuri).
+   * `timeoutMs`: limita pentru această cerere, în locul celei implicite (un sitemap mare durează mai mult decât o pagină).
    */
-  get(url: string, opts: { partialBytes?: number } = {}): Promise<FetchedPage> {
+  get(url: string, opts: { partialBytes?: number; timeoutMs?: number } = {}): Promise<FetchedPage> {
     const host = new URL(url).host;
     const state = this.state(host);
-    const run = state.queue.then(() => this.fetchFollowing(url, 0, opts.partialBytes));
+    const run = state.queue.then(() => this.fetchFollowing(url, 0, opts.partialBytes, opts.timeoutMs));
     state.queue = run.catch(() => undefined);
     return run;
   }
@@ -114,17 +115,17 @@ export class PoliteFetcher {
     return s;
   }
 
-  private async fetchFollowing(url: string, hops: number, partialBytes?: number): Promise<FetchedPage> {
+  private async fetchFollowing(url: string, hops: number, partialBytes?: number, timeoutMs?: number): Promise<FetchedPage> {
     const target = new URL(url);
     const robots = await this.robotsFor(target.origin);
     if (!robots.isAllowed(target.pathname + target.search)) throw new DisallowedError(url);
 
-    const res = await this.request(target.href, robots);
+    const res = await this.request(target.href, robots, timeoutMs);
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       if (hops >= 3) throw new Error(`Prea multe redirecționări de la ${url}`);
       const next = new URL(res.headers.get("location")!, target).href;
       await res.body?.cancel();
-      return this.fetchFollowing(next, hops + 1, partialBytes);
+      return this.fetchFollowing(next, hops + 1, partialBytes, timeoutMs);
     }
 
     const html = partialBytes ? await this.readStart(res, partialBytes) : await this.readBody(res);
@@ -143,7 +144,7 @@ export class PoliteFetcher {
     return new BlockedError(host, reason, state.blockedUntil);
   }
 
-  private async request(url: string, robots: Robots): Promise<Response> {
+  private async request(url: string, robots: Robots, timeoutMs = this.o.timeoutMs): Promise<Response> {
     const host = new URL(url).host;
     const state = this.state(host);
     if (state.blockedUntil > this.o.now()) {
@@ -156,7 +157,7 @@ export class PoliteFetcher {
     try {
       return await this.o.fetch(url, {
         redirect: "manual",
-        signal: AbortSignal.timeout(this.o.timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
         headers: {
           "user-agent": this.o.userAgent,
           accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -207,7 +208,14 @@ export class PoliteFetcher {
 
     let robots: Robots;
     try {
-      const res = await this.request(`${origin}/robots.txt`, ALLOW_ALL);
+      // RFC 9309: robots.txt poate redirecționa (de ex. www → fără www); urmăm cel mult 5 pași.
+      let url = `${origin}/robots.txt`;
+      let res = await this.request(url, ALLOW_ALL);
+      for (let hops = 0; res.status >= 300 && res.status < 400 && res.headers.get("location") && hops < 5; hops++) {
+        await res.body?.cancel();
+        url = new URL(res.headers.get("location")!, url).href;
+        res = await this.request(url, ALLOW_ALL);
+      }
       const body = await this.readBody(res);
       // Un 403 sau 429 chiar și la robots.txt: magazinul nu vrea robotul nostru. Ne oprim, nu ocolim.
       const reason = blockReason(res.status, body);

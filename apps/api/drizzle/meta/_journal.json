@@ -22,6 +22,34 @@
       "when": 1796924919997,
       "tag": "0002_scraper_robustness",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796934928530,
+      "tag": "0003_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796935019343,
+      "tag": "0004_new_stores_in_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796935453289,
+      "tag": "0005_catalog_search_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796936183684,
+      "tag": "0006_product_images",
+      "breakpoints": true
     }
   ]
 }

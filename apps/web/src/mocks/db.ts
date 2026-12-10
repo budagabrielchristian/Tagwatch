@@ -186,6 +186,9 @@ const PEERS: Record<StoreCode, StoreCode[]> = {
   epantofi: ["aboutyou"],
   notino: [],
   jysk: [],
+  ozone: ["forit"],
+  f64: [],
+  mobexpert: ["jysk"],
   amazon: [],
 };
 
@@ -199,6 +202,9 @@ const DEMO_HOST: Record<StoreCode, string> = {
   aboutyou: "www.aboutyou.ro",
   epantofi: "epantofi.ro",
   jysk: "jysk.ro",
+  ozone: "www.ozone.ro",
+  f64: "www.f64.ro",
+  mobexpert: "mobexpert.ro",
 };
 
 const offerState = (scrape: ScrapeState): StoreOffer["state"] =>

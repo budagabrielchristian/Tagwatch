@@ -11,7 +11,7 @@ Fără comision de la magazine: linkurile duc direct la magazin, datele vin din 
 | `apps/web` | Frontendul (Vite + React), legat de `apps/api` printr-un proxy Vite. Poate rula și singur, cu un API simulat în browser (MSW). |
 | `apps/api` | Backend-ul: Fastify + Postgres (Drizzle), conturi, produse, istoric, alerte, scraper-ul în fundal. |
 | `packages/shared` | Schemele Zod comune, detectorul de reduceri false (`computeVerdict`), recunoașterea linkurilor, datele demo. |
-| `packages/scraper` | Scraper-ul politicos: robots.txt, o cerere la câteva secunde pe magazin, pauză de 30 de minute la blocare, parsere pentru Forit, Carrefour, Elefant, Notino, About You, epantofi, JYSK. |
+| `packages/scraper` | Scraper-ul politicos: robots.txt, o cerere la câteva secunde pe magazin, pauză de 30 de minute la blocare, parsere pentru Forit, Carrefour, Elefant, Notino, About You, epantofi, JYSK, Ozone, f64, Mobexpert. |
 
 ## Pornire locală
 
@@ -32,7 +32,7 @@ Setările API-ului sunt în [`apps/api/.env.example`](apps/api/.env.example). Cu
 
 - **Conturi:** înregistrare, conectare, deconectare, schimbarea parolei, schimbarea numelui și emailului, ștergerea contului, exportul datelor. Parole cu argon2id, sesiuni în cookie `httpOnly` + `SameSite=Lax` (în bază doar hash-ul tokenului), limită de 10 încercări la 15 minute pe conectare, apărare CSRF (JSON obligatoriu + verificarea `Origin`).
 - **Parolă uitată:** `POST /api/auth/forgot` și `POST /api/auth/reset`. Linkul e valabil o oră și închide toate sesiunile vechi. Până alegem un serviciu de email, linkul apare în consola serverului.
-- **Produse:** adăugare prin link (un produs e comun tuturor celor care îl urmăresc și se citește o singură dată), listă, detaliu cu tot istoricul, verificare la cerere (cel mult o dată la 5 minute), ștergere, previzualizarea unui link lipit (titlu, preț, mărimi), căutare după nume în produsele deja urmărite (fără diacritice: „casti” găsește „Căști”; produsele demo le vede doar contul demo).
+- **Produse:** adăugare prin link (un produs e comun tuturor celor care îl urmăresc și se citește o singură dată), listă, detaliu cu tot istoricul, verificare la cerere (cel mult o dată la 5 minute), ștergere, previzualizarea unui link lipit (titlu, preț, mărimi), pagina oricărui produs din căutare, și fără să-l urmărești (prețul se citește la deschidere, apoi o dată pe zi cât îl mai deschide cineva), poze afișate direct de pe serverul magazinului (nu le copiem), căutare după nume: întâi în produsele deja urmărite (cu preț), apoi în catalog (fără diacritice, după începutul cuvintelor: „casti” găsește „Căști”, „lego” nu găsește „Elegoo”; produsele demo le vede doar contul demo).
 - **Alerte:** create, modificate, oprite, șterse (doar salvate; vezi mai jos).
 - **Statistici și setări** din profil, inclusiv mărimile.
 - **Scraper-ul în fundal:** la 15 secunde ia produsele scadente; magazinele merg în paralel, în același magazin cererile pleacă una câte una, la cel puțin 5 secunde (asta ne ține neblocați).
@@ -42,11 +42,23 @@ Setările API-ului sunt în [`apps/api/.env.example`](apps/api/.env.example). Cu
   - pagina nu se poate citi → „eșuat”, reîncercare peste 1h, apoi 4h, apoi 24h;
   - 404/410 → abia după 3 la rând „Nu se mai vinde” (un link care n-a mers niciodată, imediat), apoi reverificare săptămânală;
   - fiecare încercare e notată 30 de zile; `GET /api/stores/health` arată pe magazine reușitele, blocările și eșecurile din ultimele 24 de ore.
+- **Catalogul pentru căutare** (`apps/api/src/catalog.ts`): o dată pe săptămână citește sitemap-urile declarate în robots.txt ale fiecărui magazin cu parser și păstrează doar link, ID și nume (din sitemap sau din link), fără prețuri. Prima rulare (10 decembrie 2026): ~600.000 de produse (Ozone ~248.000, Forit ~143.000, Carrefour ~87.000, Elefant, About You, Mobexpert, f64, JYSK). Prețul unui produs din catalog se citește abia când cineva îl urmărește (în câteva secunde). Indexul de căutare e `pg_trgm` (migrația 0005). `CATALOG=0` îl oprește; `POST /api/admin/catalog/refresh` (cu `ADMIN_TOKEN`, opțional `{"stores": [...]}`) îl recitește acum; `GET /api/stores/health` arată câte produse are fiecare magazin în catalog.
 - **Colectarea:** `npm run collect -w @tagwatch/api -- linkuri.txt` (câte un link de produs pe linie, serverul pornit, `ADMIN_TOKEN` setat în `apps/api/.env`) urmărește produsele fără utilizator, ca să strângem istoric înainte de reduceri.
 - **Testul live:** `npm run live -w @tagwatch/scraper -- 3 linkuri.txt` ia câte 3 produse din sitemap-urile fiecărui magazin, le citește și scrie linkurile reușite în `linkuri.txt` (gata pentru `collect`). Ultima rulare (10 decembrie 2026): Forit, Carrefour, Elefant și JYSK 3/3; About You 0/3 (pagini fără preț în date, de verificat pe produse care se vând acum); Notino blocat (anti-bot, ne oprim); epantofi nu publică sitemap.
 - **Contul demo și vitrina:** produse inventate (linkuri cu „demo”), regenerate la fiecare pornire; scraper-ul nu le citește niciodată.
 
 ## Ce a rămas de făcut
+
+**Problemă cunoscută: pagina unui produs nou se încarcă greu (prețul și poza).** De ce:
+
+- Prețul unui produs pe care nu l-a mai deschis nimeni se citește abia la deschidere, prin același `PoliteFetcher`, cu cel puțin 5 secunde între cereri la același magazin. Catalogul folosește aceeași coadă, așa că, cât se recitesc sitemap-urile (fișiere mari, până la 3 minute fiecare), citirea produsului așteaptă după ele.
+- Pozele vin direct de la magazin, la mărimea lor originală (1000–1200 px).
+
+De făcut, în ordinea asta:
+
+1. **Citirea produselor înaintea sitemap-urilor:** catalogul să cedeze locul în coadă când așteaptă un produs deschis sau adăugat.
+2. **Poze mai mici:** cerem varianta redusă acolo unde magazinul o oferă în link (Shopify `&width=`, Elefant `mnresize/400`, VTEX).
+3. **Pagina deschisă imediat** cu ce știm din catalog (nume, poză) și prețul completat când sosește.
 
 1. **Pagina „Ai uitat parola?”** în frontend (`/resetare-parola?token=…`) și linkul spre ea de la conectare. API-ul e gata.
 2. **Mai multe teste pentru API.** Worker-ul și colectarea au teste (`apps/api/test`); lipsesc cele pentru conturi, CSRF, resetarea parolei, doi utilizatori pe același produs și alerte.
@@ -55,8 +67,8 @@ Setările API-ului sunt în [`apps/api/.env.example`](apps/api/.env.example). Cu
 5. **Trimiterea alertelor.** Evaluarea regulilor după fiecare citire (orice scădere, sub un preț, revine în stoc, pragul minim, orele de liniște) și canalele:
    - email: un serviciu (Resend sau Brevo) în locul `consoleMailer`;
    - Telegram: bot la @BotFather, token în `.env`; rutele `/api/channels/telegram/*` răspund deocamdată `available: false`, iar frontendul scrie „vin în curând”.
-6. **Altex și Amazon:** linkurile lor sunt recunoscute, dar nu au încă parser. Altex permite scraping-ul, dar nu ne-a răspuns la test; Amazon cere API-ul lor. Până atunci, adăugarea răspunde „Încă nu putem citi prețurile de la …”.
+6. **Magazinele mari (Altex, eMAG, PC Garage etc.):** doar cu acordul lor, fără comision (Tagwatch nu folosește afilieri). Amazon e exclus cât timp singura cale e API-ul de afiliați. Până atunci, adăugarea răspunde „Încă nu putem citi prețurile de la …”.
 7. **Prețul în alte magazine** pentru același produs (după codul de bare/GTIN). Acum pagina produsului arată doar magazinul urmărit.
-8. **Căutare în cataloagele magazinelor** (index din sitemap-uri), dacă vrem să găsim și produse pe care nu le urmărește încă nimeni.
+8. **Titluri mai bune în catalog:** la magazinele fără nume în sitemap, titlul vine din link („Laptop hp c14p0et”) până urmărește cineva produsul. Hornbach poate intra după ce îi citim de mână termenii.
 9. **Găzduire:** un VPS cu Docker (API + Postgres), HTTPS, `SECURE_COOKIES=1`, `DEMO_ACCOUNT=0`, backup zilnic al bazei.
 10. **Paginile legale** (confidențialitate, termeni, cookie-uri) înainte de lansarea publică.

@@ -7,6 +7,9 @@ import { formatVariant, type ProductRow } from "./products.ts";
 import { DAY, HOUR, MINUTE, todayRo } from "./time.ts";
 
 /** Cât așteptăm după fiecare rezultat până la următoarea citire. */
+/** Cât timp după o deschidere a paginii îl mai citim pe un produs neurmărit. */
+export const VIEWED_FOR = 24 * 60 * 60_000;
+
 export const RECHECK = {
   /** Citire reușită, produs liniștit: o dată pe zi. */
   ok: DAY,
@@ -124,6 +127,8 @@ export class Worker {
           or(
             eq(products.showcase, true),
             eq(products.collect, true),
+            // Deschis în ultima zi de cineva care nu-l urmărește: îl citim, ca pagina să aibă preț.
+            gte(products.viewedAt, new Date(now.getTime() - VIEWED_FOR)),
             exists(this.db.select({ one: sql`1` }).from(userProducts).where(eq(userProducts.productId, products.id))),
           ),
         ),
@@ -242,6 +247,7 @@ export class Worker {
     const interval = (await this.isBusy(p, now)) ? RECHECK.busy : RECHECK.ok;
     await set({
       title: s.title || p.title,
+      imageUrl: p.demo ? p.imageUrl : (s.imageUrl ?? p.imageUrl),
       variant: p.variant ?? formatVariant(s.variant),
       variants: variants.length > 1 ? variants : null,
       state: "done",

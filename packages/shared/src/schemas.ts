@@ -4,7 +4,7 @@ import { z } from "zod";
  * Magazinele pe care le putem citi (docs/surse-scraping.md). eMAG, Flanco și celelalte care cer acord
  * nu sunt aici până nu-l avem. Altex permite în termeni, dar adesea nu ne răspunde: atunci produsul apare „blocat”.
  */
-export const StoreCode = z.enum(["altex", "amazon", "forit", "carrefour", "elefant", "notino", "aboutyou", "epantofi", "jysk"]);
+export const StoreCode = z.enum(["altex", "amazon", "forit", "carrefour", "elefant", "notino", "aboutyou", "epantofi", "jysk", "ozone", "f64", "mobexpert"]);
 export type StoreCode = z.infer<typeof StoreCode>;
 
 export const Currency = z.enum(["RON", "EUR"]);
@@ -39,6 +39,10 @@ export const STORE_DATA: Record<StoreCode, { listPrice: boolean; stock: boolean 
   aboutyou: { listPrice: true, stock: true },
   epantofi: { listPrice: false, stock: true },
   jysk: { listPrice: false, stock: false },
+  // Ozone afișează „PRP” (prețul recomandat) ca preț tăiat.
+  ozone: { listPrice: true, stock: true },
+  f64: { listPrice: true, stock: true },
+  mobexpert: { listPrice: true, stock: true },
 };
 
 const Bani = z.number().int().nonnegative();
@@ -69,6 +73,15 @@ export const Verdict = z.object({
   trackedDays: z.number().int().nonnegative(),
 });
 export type Verdict = z.infer<typeof Verdict>;
+
+/** O mărime (sau cantitate, culoare) a unui produs, cu linkul, prețul și stocul ei. */
+export const ProductVariant = z.object({
+  label: z.string(),
+  url: z.string(),
+  priceBani: z.number().int().nullable(),
+  inStock: z.boolean().nullable(),
+});
+export type ProductVariant = z.infer<typeof ProductVariant>;
 
 export const ProductSummary = z.object({
   id: z.string(),
@@ -120,6 +133,10 @@ export const StoreOffer = z.object({
 export type StoreOffer = z.infer<typeof StoreOffer>;
 
 export const ProductDetail = ProductSummary.extend({
+  /** false: utilizatorul doar s-a uitat la produs, nu-l urmărește (pagina oferă „Urmărește”). Lipsă = îl urmărește. */
+  tracked: z.boolean().optional(),
+  /** Mărimile paginii (de la ultima citire), ca să alegi una când începi să-l urmărești. */
+  variants: z.array(ProductVariant).optional(),
   history: z.array(PricePoint),
   /** Prețul de azi în fiecare magazin unde am găsit produsul, inclusiv cel urmărit. */
   offers: z.array(StoreOffer),
@@ -153,15 +170,6 @@ export const AddProductInput = z.object({
   variant: z.string().optional(),
 });
 
-/** O mărime (sau cantitate, culoare) a unui produs, cu linkul, prețul și stocul ei. */
-export const ProductVariant = z.object({
-  label: z.string(),
-  url: z.string(),
-  priceBani: z.number().int().nullable(),
-  inStock: z.boolean().nullable(),
-});
-export type ProductVariant = z.infer<typeof ProductVariant>;
-
 /** Un produs găsit după nume, într-un magazin. */
 export const SearchResult = z.object({
   store: StoreCode,
@@ -178,9 +186,18 @@ export const SearchResult = z.object({
   color: z.string().nullable(),
   /** Prețul tăiat afișat acum de magazin, dacă e o reducere. */
   listPriceBani: Bani.nullable(),
+  /** `catalog`: găsit în sitemap-ul magazinului, nu-l urmărește încă nimeni, deci prețul nu e citit. */
+  source: z.enum(["tracked", "catalog"]).optional(),
 });
 export type SearchResult = z.infer<typeof SearchResult>;
 export type AddProductInput = z.infer<typeof AddProductInput>;
+
+/** Deschide pagina unui produs fără să-l urmărești (de exemplu, din catalog). */
+export const OpenProductInput = z.object({
+  url: z.string().min(1),
+  title: z.string().max(300).optional(),
+});
+export type OpenProductInput = z.infer<typeof OpenProductInput>;
 
 export const UpsertWatchInput = z.object({
   productId: z.string(),

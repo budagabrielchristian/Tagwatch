@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { AppDeps } from "../app.ts";
-import { products, scrapeAttempts } from "../db/schema.ts";
+import { catalogItems, catalogRuns, products, scrapeAttempts } from "../db/schema.ts";
 import { newId } from "../security.ts";
 import { DAY } from "../time.ts";
 
@@ -19,6 +19,9 @@ const HOSTS: Record<StoreCode, string> = {
   aboutyou: "www.aboutyou.ro",
   epantofi: "epantofi.ro",
   jysk: "jysk.ro",
+  ozone: "www.ozone.ro",
+  f64: "www.f64.ro",
+  mobexpert: "mobexpert.ro",
 };
 
 const CollectInput = z.object({ urls: z.array(z.string().max(2000)).min(1).max(1000) });
@@ -50,6 +53,11 @@ export const adminRoutes = (deps: AppDeps) => async (app: FastifyInstance) => {
       .from(products)
       .where(eq(products.demo, false))
       .groupBy(products.store);
+    const catalog = await db
+      .select({ store: catalogItems.store, n: sql<number>`count(*)::int` })
+      .from(catalogItems)
+      .groupBy(catalogItems.store);
+    const runs = await db.select().from(catalogRuns);
     return StoreCode.options.map((store) => {
       const mine = rows.filter((r) => r.store === store);
       const count = (o: string) => mine.find((r) => r.outcome === o)?.n ?? 0;
@@ -70,6 +78,10 @@ export const adminRoutes = (deps: AppDeps) => async (app: FastifyInstance) => {
         avgMs: attempts ? Math.round(mine.reduce((a, r) => a + r.avgMs * r.n, 0) / attempts) : null,
         lastOkAt: lastOk.find((l) => l.store === store)?.at?.toISOString() ?? null,
         blockedUntil: blockedUntil > Date.now() ? new Date(blockedUntil).toISOString() : null,
+        /** Produse în catalogul de căutare (din sitemap) și ultima lui reîmprospătare. */
+        catalogItems: catalog.find((c) => c.store === store)?.n ?? 0,
+        catalogAt: runs.find((r) => r.store === store)?.finishedAt.toISOString() ?? null,
+        catalogError: runs.find((r) => r.store === store)?.error ?? null,
       };
     });
   });
@@ -128,5 +140,13 @@ export const adminRoutes = (deps: AppDeps) => async (app: FastifyInstance) => {
     }
     deps.worker.kick();
     return { added: added.length, existing: existing.length, rejected };
+  });
+
+  /** Recitește acum catalogul de căutare (sitemap-urile), pentru toate magazinele sau doar cele din `stores`. */
+  app.post("/admin/catalog/refresh", async (req, reply) => {
+    if (!isAdmin(req)) return reply.code(404).send({ error: "Nu există." });
+    if (!deps.catalog) return reply.code(409).send({ error: "Catalogul e oprit (CATALOG=0 sau WORKER=0)." });
+    const body = z.object({ stores: z.array(z.string()).optional() }).safeParse(req.body ?? {});
+    return { started: deps.catalog.refreshNow(body.success ? body.data.stores : undefined) };
   });
 };

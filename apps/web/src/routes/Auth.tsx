@@ -42,7 +42,7 @@ function AuthFrame({ title, lead, children, footer }: { title: string; lead: str
           Reducerile adevărate se văd în istoricul prețului.
         </p>
         <ul className="mt-6 flex flex-col gap-2 text-[15px] text-ink/80">
-          <li>Căutare în 9 magazine, de la Altex la About You</li>
+          <li>Căutare în 10 magazine, de la Ozone și f64 la Mobexpert</li>
           <li>Prețul notat în fiecare zi, cu verdict la fiecare reducere</li>
           <li>Alerte pe Telegram sau pe email când scade</li>
         </ul>

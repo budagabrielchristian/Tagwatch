@@ -64,7 +64,7 @@ export function summarize(p: ProductRow, points: PointRow[], watching: boolean, 
     lastCheckedAt: p.lastCheckedAt?.toISOString() ?? null,
     retryAt: p.state === "blocked" ? p.nextCheckAt.toISOString() : null,
     addedAt: addedAt.toISOString(),
-    // Nu păstrăm pozele magazinelor (docs/surse-scraping.md); cardul arată numele magazinului. Doar demo-urile au poză.
+    // Adresa pozei de pe serverul magazinului (n-o copiem); demo-urile au poze proprii.
     imageUrl: p.imageUrl,
     variant: p.variant,
   };
@@ -123,7 +123,12 @@ export async function summaries(
 
 export async function detail(db: Db, product: ProductRow, addedAt: Date, userId: string | null): Promise<ProductDetail> {
   const [history, [s]] = await Promise.all([historyFor(db, [product.id]), summaries(db, [{ product, addedAt }], userId)]);
-  return { ...s!, history: history.get(product.id)!.map(toPoint), offers: [ownOffer(product, s!)] };
+  return {
+    ...s!,
+    history: history.get(product.id)!.map(toPoint),
+    offers: [ownOffer(product, s!)],
+    variants: product.variants?.length ? product.variants : undefined,
+  };
 }
 
 /** Un produs din bază, ca rezultat de căutare. */
@@ -135,7 +140,7 @@ export function asSearchResult(p: ProductRow, last: PointRow | undefined): Searc
     title: p.title,
     priceBani: last?.priceBani ?? null,
     currency: p.currency,
-    imageUrl: null,
+    imageUrl: p.imageUrl,
     variants: p.variants?.length ? p.variants : undefined,
     category: null,
     color: null,

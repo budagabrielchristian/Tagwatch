@@ -99,6 +99,16 @@ describe("PoliteFetcher", () => {
     await expect(fetcher.get("https://s.ro/vechi")).rejects.toBeInstanceOf(DisallowedError);
   });
 
+  it("urmează redirecționarea robots.txt (www → fără www) și îi aplică regulile", async () => {
+    const { fetcher } = harness({
+      "https://www.s.ro/robots.txt": () => new Response(null, { status: 301, headers: { location: "https://s.ro/robots.txt" } }),
+      "https://s.ro/robots.txt": () => html("User-agent: *\nDisallow: /cauta/"),
+      "https://www.s.ro/produs": () => html("P"),
+    });
+    expect((await fetcher.get("https://www.s.ro/produs")).html).toBe("P");
+    await expect(fetcher.get("https://www.s.ro/cauta/tv")).rejects.toBeInstanceOf(DisallowedError);
+  });
+
   it("fără robots.txt (404) totul e permis", async () => {
     const { fetcher } = harness({ "https://s.ro/a": () => html("A") });
     expect((await fetcher.get("https://s.ro/a")).html).toBe("A");

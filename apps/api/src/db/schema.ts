@@ -74,8 +74,16 @@ export const products = pgTable(
     collect: boolean("collect").notNull().default(false),
     /** Vizibil și fără cont, în vitrina paginii principale. */
     showcase: boolean("showcase").notNull().default(false),
-    /** Doar la produsele demo (poze proprii, din apps/web/public/demo). Pozele magazinelor nu le păstrăm. */
+    /**
+     * Adresa pozei: la produsele demo, una proprie (apps/web/public/demo); la celelalte, adresa de pe serverul
+     * magazinului, citită din pagină. Poza n-o copiem: browserul o cere direct de la magazin.
+     */
     imageUrl: text("image_url"),
+    /**
+     * Ultima deschidere a paginii produsului de cineva care nu-l urmărește. Cât e mai nouă de o zi, worker-ul îl
+     * citește (o dată pe zi), ca pagina să aibă preț; apoi îl lasă în pace.
+     */
+    viewedAt: timestamp("viewed_at", { withTimezone: true }),
     /** Produs demonstrativ, cu link inventat: scraper-ul nu-l citește niciodată. */
     demo: boolean("demo").notNull().default(false),
     createdAt: createdAt(),
@@ -148,3 +156,34 @@ export const scrapeAttempts = pgTable(
   },
   (t) => [index("scrape_attempts_store_at").on(t.store, t.at)],
 );
+
+/**
+ * Catalogul pentru căutare: produsele găsite în sitemap-urile magazinelor, fără preț.
+ * Doar link, ID și titlu (din sitemap sau din link). Prețul se citește abia când cineva urmărește produsul.
+ */
+export const catalogItems = pgTable(
+  "catalog_items",
+  {
+    store: text("store").$type<StoreCode>().notNull(),
+    externalId: text("external_id").notNull(),
+    url: text("url").notNull(),
+    title: text("title").notNull(),
+    /** Poza din sitemap (`<image:loc>`), unde magazinul o dă; tot pe serverul lui. */
+    imageUrl: text("image_url"),
+    /**
+     * Textul de căutare: „ cuvânt cuvânt …”, litere mici fără diacritice, doar litere și cifre (`searchText`).
+     * Are index de trigrame (GIN, `pg_trgm`), creat în migrația 0005, nu aici.
+     */
+    search: text("search").notNull(),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.store, t.externalId] })],
+);
+
+/** Când am citit ultima dată sitemap-urile fiecărui magazin. */
+export const catalogRuns = pgTable("catalog_runs", {
+  store: text("store").$type<StoreCode>().primaryKey(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }).notNull(),
+  items: integer("items").notNull(),
+  error: text("error"),
+});

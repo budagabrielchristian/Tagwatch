@@ -13,6 +13,9 @@ export const STORE_ORIGIN: Record<ScraperStore, string> = {
   aboutyou: "https://www.aboutyou.ro",
   epantofi: "https://epantofi.ro",
   jysk: "https://jysk.ro",
+  ozone: "https://www.ozone.ro",
+  f64: "https://www.f64.ro",
+  mobexpert: "https://mobexpert.ro",
 };
 
 /** Sitemap-urile cu produse au de obicei asta în nume; le citim întâi pe ele. */

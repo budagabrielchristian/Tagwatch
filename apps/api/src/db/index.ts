@@ -30,11 +30,13 @@ export async function openDatabase(opts: { url?: string; dataDir?: string | "mem
     return { db: db as unknown as Db, close: () => pool.end() };
   }
   const { PGlite } = await import("@electric-sql/pglite");
+  // pg_trgm: indexul de căutare din catalog (migrația 0005). Pe Postgres e o extensie standard.
+  const { pg_trgm } = await import("@electric-sql/pglite/contrib/pg_trgm");
   const { drizzle } = await import("drizzle-orm/pglite");
   const { migrate } = await import("drizzle-orm/pglite/migrator");
   const dir = opts.dataDir ?? "data/pglite";
   if (dir !== "memory") mkdirSync(dir, { recursive: true });
-  const client = new PGlite(dir === "memory" ? undefined : dir);
+  const client = new PGlite({ dataDir: dir === "memory" ? undefined : dir, extensions: { pg_trgm } });
   const db = drizzle(client, { schema });
   await migrate(db, { migrationsFolder: MIGRATIONS });
   return { db: db as unknown as Db, close: () => client.close() };

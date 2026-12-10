@@ -96,6 +96,12 @@ function urlFor(i: Item): string {
       return `https://epantofi.ro/p/${name}-${i.id}`;
     case "jysk":
       return `https://jysk.ro/casa/demo/${i.id}`;
+    case "ozone":
+      return `https://www.ozone.ro/product/${name}/`;
+    case "f64":
+      return `https://www.f64.ro/${name}/p`;
+    case "mobexpert":
+      return `https://mobexpert.ro/products/${name}`;
   }
 }
 
@@ -185,6 +191,9 @@ const STORE_WORDS: Record<StoreCode, string> = {
   aboutyou: "about you aboutyou",
   epantofi: "epantofi",
   jysk: "jysk",
+  ozone: "ozone",
+  f64: "f64",
+  mobexpert: "mobexpert",
 };
 
 /**

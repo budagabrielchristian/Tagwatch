@@ -1,7 +1,7 @@
 /** Magazinele pe care scraper-ul le știe deja. Lista e în docs/surse-scraping.md. */
-export type ScraperStore = "forit" | "itgalaxy" | "elefant" | "notino" | "carrefour" | "aboutyou" | "epantofi" | "jysk";
+export type ScraperStore = "forit" | "itgalaxy" | "elefant" | "notino" | "carrefour" | "aboutyou" | "epantofi" | "jysk" | "ozone" | "f64" | "mobexpert";
 
-/** Ce păstrăm dintr-o pagină de produs: doar preț, stoc, titlu și link. Fără poze sau descrieri. */
+/** Ce păstrăm dintr-o pagină de produs: preț, stoc, titlu, link și adresa pozei (nu poza: o afișăm de pe serverul magazinului). Fără descrieri. */
 export interface ScrapedProduct {
   store: ScraperStore;
   externalId: string;
@@ -19,6 +19,8 @@ export interface ScrapedProduct {
   variant: string | null;
   /** Toate variantele paginii, când are mai multe, ca utilizatorul să-și aleagă mărimea. */
   variants: ScrapedVariant[];
+  /** Adresa pozei principale, pe serverul magazinului; null când pagina n-o dă. */
+  imageUrl?: string | null;
 }
 
 /** O variantă a produsului: o mărime, o culoare sau o cantitate, cu linkul, prețul și stocul ei. */

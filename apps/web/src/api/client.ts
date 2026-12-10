@@ -50,6 +50,9 @@ export const api = {
   listProducts: () => request("/products", z.array(ProductSummary)),
   getProduct: (id: string) => request(`/products/${id}`, ProductDetail),
   addProduct: (input: AddProductInput) => request("/products", ProductSummary, { method: "POST", ...json(input) }),
+  /** Pagina unui produs pe care nu-l urmărești: îl pregătește serverul și întoarce ID-ul. */
+  openProduct: (input: { url: string; title?: string }) =>
+    request("/products/open", z.object({ id: z.string() }), { method: "POST", ...json(input) }),
   search: (q: string, signal?: AbortSignal) =>
     request(`/search?q=${encodeURIComponent(q)}`, z.array(SearchResult), { signal }),
   searchAll: (q: string, signal?: AbortSignal) =>
