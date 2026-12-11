@@ -1,5 +1,6 @@
 import {
   ChangePasswordInput,
+  LIVE_STORES,
   SIZE_OPTIONS,
   SizeKind,
   UpdateAccountInput,
@@ -424,7 +425,7 @@ function SettingsPanel({ only }: { only: "notificari" | "preferinte" }) {
         <fieldset>
           <legend className="text-[15px] font-medium text-ink">Magazine în căutare</legend>
           <div className="mt-3 flex flex-wrap gap-2">
-            {(Object.keys(STORE_NAME) as StoreCode[]).map((store) => {
+            {LIVE_STORES.map((store) => {
               const on = s.preferences.stores.includes(store);
               return (
                 <button

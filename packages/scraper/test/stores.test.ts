@@ -34,7 +34,6 @@ describe("recunoașterea linkurilor", () => {
     ["https://carrefour.ro/produse/telefon-test-256-gb-19-42509322", "carrefour", "42509322"],
     ["https://www.notino.ro/marca/parfum-test/p-16314471/", "notino", "16314471"],
     ["https://www.notino.ro/hugo-boss/set-cadou-pentru-femei-7173400/", "notino", "7173400"],
-    ["https://www.aboutyou.ro/p/puma/sneaker-low-suede-bloom-32191359", "aboutyou", "32191359"],
     ["https://epantofi.ro/p/cizme-de-cauciuc-hunter-negru-5907964614111", "epantofi", "5907964614111"],
     ["https://jysk.ro/baie/prosoape/prosop-baie-malung-50x100-bej", "jysk", "prosop-baie-malung-50x100-bej"],
     [ELEFANT_URL, "elefant", "7ab346e8-f0e0-4432-9a6c-23512697b198"],
@@ -51,6 +50,8 @@ describe("recunoașterea linkurilor", () => {
     "https://carrefour.ro/telefoane",
     "https://www.notino.ro/parfumuri/",
     "https://www.aboutyou.ro/c/femei/haine-20204",
+    // About You e scos din magazinele citite: nici paginile lui de produs nu mai sunt recunoscute.
+    "https://www.aboutyou.ro/p/puma/sneaker-low-suede-bloom-32191359",
     "https://epantofi.ro/c/femei/eticheta_produs:noutati",
     "https://jysk.ro/baie/prosoape",
     "https://www.elefant.ro/list/jucarii-copii-bebe",

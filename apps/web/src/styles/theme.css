@@ -171,6 +171,24 @@
   background: radial-gradient(closest-side, color-mix(in oklab, var(--f-4) 32%, transparent), transparent);
   --blob-anim: blob-d 12s;
 }
+/*
+ * Banda cu magazine din josul paginii (StoreStrip): lista e de două ori, iar banda se mută cu o jumătate,
+ * de la stânga la dreapta. Marginile se estompează. Se oprește sub mouse; cu mișcare redusă stă pe loc.
+ */
+.store-strip {
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+.store-strip-track {
+  animation: store-strip 60s linear infinite;
+}
+.store-strip:hover .store-strip-track {
+  animation-play-state: paused;
+}
+@keyframes store-strip {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(0); }
+}
+
 @keyframes blob-a { to { transform: translate(28%, 22%) scale(1.15); } }
 @keyframes blob-b { to { transform: translate(-30%, 26%) scale(0.9); } }
 @keyframes blob-c { to { transform: translate(-26%, -18%) scale(1.2); } }

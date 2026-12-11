@@ -1,10 +1,10 @@
-import { LoginInput, RegisterInput } from "@tagwatch/shared";
+import { ForgotPasswordInput, LIVE_STORES, LoginInput, RegisterInput, ResetPasswordInput } from "@tagwatch/shared";
 import { motion } from "motion/react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useRedirectOnce } from "@/components/RequireAuth";
 import { toast } from "sonner";
-import { useDemoLogin, useLogin, useMe, useRegister } from "@/api/auth";
+import { useDemoLogin, useForgotPassword, useLogin, useMe, useRegister, useResetPassword } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/Button";
 import { FieldLayer } from "@/components/FieldLayer";
@@ -12,7 +12,7 @@ import { PasswordField } from "@/components/PasswordField";
 import { TextField } from "@/components/TextField";
 import { heroRise } from "@/motion/presets";
 
-type Errors = Partial<Record<"name" | "email" | "password" | "form", string>>;
+type Errors = Partial<Record<"name" | "email" | "password" | "token" | "form", string>>;
 
 /** Unde ne întoarcem după conectare. Doar căi din aplicație, ca linkul să nu poată trimite în altă parte. */
 export function safeNext(raw: string | null) {
@@ -42,7 +42,7 @@ function AuthFrame({ title, lead, children, footer }: { title: string; lead: str
           Reducerile adevărate se văd în istoricul prețului.
         </p>
         <ul className="mt-6 flex flex-col gap-2 text-[15px] text-ink/80">
-          <li>Căutare în 10 magazine, de la Ozone și f64 la Mobexpert</li>
+          <li>Căutare în {LIVE_STORES.length} de magazine, de la Ozone și Hornbach la Teilor</li>
           <li>Prețul notat în fiecare zi, cu verdict la fiecare reducere</li>
           <li>Alerte pe Telegram sau pe email când scade</li>
         </ul>
@@ -127,6 +127,9 @@ export function Login() {
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
         <TextField label="Email" name="email" type="email" autoComplete="email" inputMode="email" error={errors.email} required />
         <TextField label="Parola" name="password" type="password" autoComplete="current-password" error={errors.password} required />
+        <Link to="/resetare-parola" className="-mt-1 self-start text-sm font-medium text-link underline-offset-4 hover:underline">
+          Ai uitat parola?
+        </Link>
         {errors.form && (
           <p role="alert" className="rounded-lg bg-critical/10 px-3 py-2.5 text-sm text-ink">
             {errors.form}
@@ -199,6 +202,119 @@ export function Register() {
         )}
         <Button type="submit" size="lg" className="mt-1 w-full" disabled={register.isPending}>
           {register.isPending ? "Se creează…" : "Creează contul"}
+        </Button>
+      </form>
+    </AuthFrame>
+  );
+}
+
+const backToLogin = (
+  <>
+    Ți-ai amintit parola?{" "}
+    <Link to="/conectare" className="font-medium text-link underline-offset-4 hover:underline">
+      Intră în cont
+    </Link>
+  </>
+);
+
+function FormError({ message }: { message?: string }) {
+  return message ? (
+    <p role="alert" className="rounded-lg bg-critical/10 px-3 py-2.5 text-sm text-ink">
+      {message}
+    </p>
+  ) : null;
+}
+
+/**
+ * „Ai uitat parola?”. Fără token: cere emailul și trimite linkul (`/auth/forgot`). Cu tokenul din email
+ * (`/resetare-parola?token=…`): cere parola nouă (`/auth/reset`), iar serverul deschide sesiunea.
+ */
+export function ResetPassword() {
+  const [params] = useSearchParams();
+  const token = params.get("token");
+  return token ? <NewPassword token={token} /> : <RequestLink />;
+}
+
+function RequestLink() {
+  const forgot = useForgotPassword();
+  const [errors, setErrors] = useState<Errors>({});
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const parsed = ForgotPasswordInput.safeParse({ email: new FormData(e.currentTarget).get("email") });
+    if (!parsed.success) return setErrors(zodErrors(parsed.error));
+    setErrors({});
+    forgot.mutate(parsed.data, {
+      onSuccess: () => setSentTo(parsed.data.email),
+      onError: (err) => setErrors(apiErrors(err)),
+    });
+  };
+
+  if (sentTo) {
+    return (
+      <AuthFrame title="Verifică emailul" lead={`Dacă ${sentTo} are cont la Tagwatch, ți-am trimis un link pentru o parolă nouă.`} footer={backToLogin}>
+        <div className="flex flex-col gap-4 text-[15px] text-ink-2">
+          <p>Linkul merge o oră și o singură dată. Dacă nu-l vezi în câteva minute, uită-te și în Spam.</p>
+          {import.meta.env.MODE === "mock" && <p>În modul demo nu trimitem emailuri: linkul e în consola browserului.</p>}
+          <Button variant="secondary" className="w-full" onClick={() => setSentTo(null)}>
+            Încearcă alt email
+          </Button>
+        </div>
+      </AuthFrame>
+    );
+  }
+
+  return (
+    <AuthFrame title="Ai uitat parola?" lead="Scrie emailul contului și îți trimitem un link pentru o parolă nouă." footer={backToLogin}>
+      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <TextField label="Email" name="email" type="email" autoComplete="email" inputMode="email" error={errors.email} required />
+        <FormError message={errors.form} />
+        <Button type="submit" size="lg" className="mt-1 w-full" disabled={forgot.isPending}>
+          {forgot.isPending ? "Se trimite…" : "Trimite linkul"}
+        </Button>
+      </form>
+    </AuthFrame>
+  );
+}
+
+function NewPassword({ token }: { token: string }) {
+  const reset = useResetPassword();
+  const navigate = useNavigate();
+  const [errors, setErrors] = useState<Errors>({});
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const parsed = ResetPasswordInput.safeParse({ token, password: new FormData(e.currentTarget).get("password") });
+    if (!parsed.success) return setErrors(zodErrors(parsed.error));
+    setErrors({});
+    reset.mutate(parsed.data, {
+      onSuccess: (u) => {
+        toast(`Parola e schimbată, ${u.name}`, { description: "Te-am conectat. Celelalte sesiuni s-au închis." });
+        navigate("/", { replace: true });
+      },
+      onError: (err) => setErrors(apiErrors(err)),
+    });
+  };
+
+  // Un token stricat sau expirat nu se repară cu altă parolă: trimitem după un link nou.
+  if (errors.token) {
+    return (
+      <AuthFrame title="Linkul nu mai merge" lead="Linkul a expirat sau a fost deja folosit. Cere unul nou; merge o oră." footer={backToLogin}>
+        <Button size="lg" className="w-full" onClick={() => navigate("/resetare-parola", { replace: true })}>
+          Cere alt link
+        </Button>
+      </AuthFrame>
+    );
+  }
+
+  return (
+    <AuthFrame title="Alege o parolă nouă" lead="După ce o salvezi, te conectăm și închidem celelalte sesiuni." footer={backToLogin}>
+      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <PasswordField label="Parola nouă" name="password" error={errors.password} />
+        <FormError message={errors.form} />
+        <Button type="submit" size="lg" className="mt-1 w-full" disabled={reset.isPending}>
+          {reset.isPending ? "Se salvează…" : "Salvează parola"}
         </Button>
       </form>
     </AuthFrame>

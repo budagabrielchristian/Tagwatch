@@ -1,5 +1,19 @@
+import type { SimpleStoreCode } from "../../shared/src/simple-stores.ts";
+
 /** Magazinele pe care scraper-ul le știe deja. Lista e în docs/surse-scraping.md. */
-export type ScraperStore = "forit" | "itgalaxy" | "elefant" | "notino" | "carrefour" | "aboutyou" | "epantofi" | "jysk" | "ozone" | "f64" | "mobexpert";
+export type ScraperStore =
+  | "forit"
+  | "itgalaxy"
+  | "elefant"
+  | "notino"
+  | "carrefour"
+  | "aboutyou"
+  | "epantofi"
+  | "jysk"
+  | "ozone"
+  | "f64"
+  | "mobexpert"
+  | SimpleStoreCode;
 
 /** Ce păstrăm dintr-o pagină de produs: preț, stoc, titlu, link și adresa pozei (nu poza: o afișăm de pe serverul magazinului). Fără descrieri. */
 export interface ScrapedProduct {

@@ -11,7 +11,9 @@ const perStore = Number(process.argv[2] ?? 3);
 const out = process.argv[3];
 const fetcher = new PoliteFetcher();
 // itGalaxy ne blochează (403); nu-l mai încercăm.
-const stores = STORES.filter((s) => s.id !== "itgalaxy");
+// Al treilea argument, opțional: doar magazinele acestea (ex. `hornbach,teilor`).
+const only = process.argv[4]?.split(",");
+const stores = STORES.filter((s) => s.id !== "itgalaxy" && (!only || only.includes(s.id)));
 const lei = (b: number | null) => (b == null ? "—" : `${(b / 100).toFixed(2)} lei`);
 const ok: string[] = [];
 

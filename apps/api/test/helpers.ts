@@ -101,6 +101,7 @@ export function client(app: FastifyInstance) {
     get: (url: string) => call("GET", url),
     post: (url: string, body?: unknown, headers?: Record<string, string>) => call("POST", url, body, headers),
     put: (url: string, body?: unknown) => call("PUT", url, body),
+    patch: (url: string, body?: unknown) => call("PATCH", url, body),
     del: (url: string) => call("DELETE", url),
   };
 }

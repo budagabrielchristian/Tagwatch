@@ -94,6 +94,9 @@ function setSession(id: string | null) {
 
 const current = () => users.find((u) => u.id === sessionId) ?? null;
 
+/** Linkurile de resetare din modul demo: token → cont și expirare. Țin până la reîncărcarea paginii. */
+const resets = new Map<string, { userId: string; expiresAt: number }>();
+
 export const auth = {
   me(): User | null {
     const u = current();
@@ -153,15 +156,38 @@ export const auth = {
     return publicUser(u);
   },
 
-  async changePassword(currentPassword: string, next: string): Promise<"ok" | "wrong" | "none"> {
+  async changePassword(currentPassword: string, next: string): Promise<"ok" | "wrong" | "same" | "none"> {
     const u = current();
     if (!u) return "none";
     // Contul demo n-are parolă: și-o poate seta direct.
     if (u.hash && (await hashPassword(currentPassword, u.salt)) !== u.hash) return "wrong";
+    if (u.hash && (await hashPassword(next, u.salt)) === u.hash) return "same";
     u.salt = crypto.randomUUID();
     u.hash = await hashPassword(next, u.salt);
     saveUsers();
     return "ok";
+  },
+
+  /** Ca serverul: linkul se face doar pentru un cont care există. Emailuri nu trimitem, așa că linkul apare în consolă. */
+  forgot(email: string) {
+    const u = byEmail(email);
+    if (!u) return;
+    const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, "");
+    resets.set(token, { userId: u.id, expiresAt: Date.now() + 60 * 60_000 });
+    console.info(`[demo] Linkul de resetare pentru ${u.email}: ${location.origin}/resetare-parola?token=${token}`);
+  },
+
+  async reset(token: string, password: string): Promise<User | "same" | null> {
+    const r = resets.get(token);
+    const u = r && r.expiresAt > Date.now() ? users.find((x) => x.id === r.userId) : undefined;
+    if (!u) return null;
+    if (u.hash && (await hashPassword(password, u.salt)) === u.hash) return "same";
+    resets.delete(token);
+    u.salt = crypto.randomUUID();
+    u.hash = await hashPassword(password, u.salt);
+    saveUsers();
+    setSession(u.id);
+    return publicUser(u);
   },
 
   settings(): UserSettings | null {

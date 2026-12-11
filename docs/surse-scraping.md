@@ -52,14 +52,66 @@ Termenii permit, dar unele magazine blochează tehnic roboții. Nu trecem de blo
 - Merg live cu scraper-ul: Forit, Elefant, Carrefour, epantofi, JYSK.
 - Merg live și au parser (10 decembrie 2026): Ozone, f64, Mobexpert (23 din 24 de produse citite la test; un set de haine Ozone
   cu mărimi nu are preț în date și dă eroare, nu un preț greșit). Hornbach răspunde și are JSON-LD, dar îi lipsește verificarea termenilor.
-- Instabile: Notino (a răspuns normal, apoi cu verificare anti-bot; scraper-ul se oprește singur),
-  About You (uneori trimite o pagină fără datele produsului; scraper-ul dă eroare, nu un preț greșit).
+- Instabile: Notino (a răspuns normal, apoi cu verificare anti-bot; scraper-ul se oprește singur).
+- Scos (11 decembrie 2026): About You. Robotului nostru îi trimite, cu status 200, o pagină fără produs (doar meniul și
+  subsolul: fără codul produsului, preț sau JSON-LD), în timp ce unui browser îi trimite pagina întreagă. Așa a fost la
+  toate cele 6 produse încercate. Nu ne dăm drept browser; cerem acces.
 - Blochează: Altex și Media Galaxy (nu răspund), PC Garage, Vexio, Cărturești, Sportisimo, Dr. Max (Cloudflare),
   Answear (403), itGalaxy (403 la robots.txt pentru `TagwatchBot`).
 - Blochează (test 10 decembrie 2026): avstore, GSMnet, Germanos (Incapsula), Douglas, Sephora, H&M, Intersport, Otter (403).
 - Nu mai există separat: dc-shop.ro și domo.ro redirecționează la cel.ro (vezi secțiunea 4).
 - Bug reparat la acest test: când robots.txt redirecționa (www → fără www, cum face iSTYLE), fetcher-ul îl trata ca
   „robots.txt indisponibil” și oprea magazinul o oră. Acum urmează redirecționarea (RFC 9309).
+
+### Verificare extinsă (11 decembrie 2026)
+
+Am verificat încă ~145 de magazine care livrează în România: cele mai vizitate magazine online și brandurile din
+mall-uri (listele din AFI Cotroceni și Iulius Mall Cluj; ParkLake, Promenada, Palas, Băneasa și Mega Mall nu au o listă
+care se poate citi). Pentru fiecare: robots.txt, termenii (căutat după roboți, extragere, copiere), sitemap-ul și o
+pagină de produs cerută cu `TagwatchBot`, la ≥5 s între cereri. Reddit nu se poate citi din mediul nostru, deci nu e sursă aici.
+
+Termenii au fost citiți după cuvinte-cheie, nu de un jurist. Aproape toți au clauza standard de proprietate
+intelectuală (nu copiem textele, pozele, designul); n-am tratat-o ca interdicție, pentru că păstrăm doar preț, stoc,
+titlu și link, la fel ca la magazinele de mai sus.
+
+**Merg cu robotul și termenii nu interzic roboții** (candidați pentru parser; prețul e în JSON-LD, unde nu scrie altfel):
+
+- Online: Dedeman (microdata `itemprop="price"`), Hornbach, IKEA, Bonami, iStyle, Technomani, Flip, Tefal
+  (interzice roboții doar dacă încalcă robots.txt), Sport Vision, Springfarma, Animax, Anvelope Autobon, Libris, Okian,
+  Freshful (prețul e în datele paginii; de verificat că e al produsului, nu al recomandărilor).
+- Din mall-uri: Deichmann, Calzedonia, Intimissimi, Hamza, Teilor, DAAR, Parfois, Meli Melo, Rituals, KIKO, MAC,
+  Obsentum, Profihairshop, Dormeo, Lensa, Motivi, BSB.
+- Nu i-am găsit termenii automat (de citit de mână înainte de parser): Intimissimi, KIKO, Meli Melo, Dormeo, BSB.
+- **Corectură (11 decembrie 2026):** Dedeman, Libris și iStyle sunt și în tabelul „Doar cu acordul lor” (secțiunea 2): termenii lor limitează folosirea conținutului, cu alte cuvinte decât cele căutate automat (roboți, extragere, copiere). Tabelul are prioritate; Libris și iStyle au fost scoase din magazinele citite. Căutarea automată prinde doar interdicțiile scrise explicit; înainte de un magazin nou, termenii se citesc de mână.
+
+**Merg cu robotul, dar termenii interzic sau limitează** (nu le facem fără acordul lor):
+
+- eMAG: interzice „orice robot, algoritm sau alte mijloace automatizate… pentru a extrage date din Site”.
+- Nike: interzice tehnologiile automate neaprobate, data mining și scraping.
+- Sabon: interzice colectarea automată de date fără acord scris.
+- Bigotti (conținutul doar în scop necomercial), L'Occitane (interzice stocarea conținutului), Xpert Beauty (interzice
+  exploatarea comercială a site-ului): de clarificat cu ei.
+
+**Ne blochează robotul** (anti-bot, 403 sau 429): Flanco, Evomag (captcha), Leroy Merlin, Mathaus, Decathlon, Dyson,
+Makeup.ro, Help Net, Pfarma, Noriel, Smyk, LEGO, Maxi Pet, Benvenuti, Musette, Trendyol, Zara, Zara Home, Bershka,
+Pull&Bear, Stradivarius, Massimo Dutti, Oysho, LC Waikiki, adidas, Mango, Next, Levi's, Anna Cori, Pandora,
+Swarovski, Yves Rocher, Kiehl's, Marionnaud, Optiblu, Cupio.
+
+**robots.txt interzice tot pentru roboții obișnuiți**: QuickMobile, Euro GSM, Xiaomi (mi-home.ro), Photosmart,
+Brico Depot, Somproduct, Homla, Kika, Bebe Tei, Farmacia Tei, U.S. Polo Assn., Skechers, Columbia, JD Sports,
+Sizeer, 4F, Diverta (dol.ro), D&P Perfumum, New Balance, The North Face.
+
+**Neclar, de verificat de mână**:
+
+- Sitemap doar în `.gz` (scraper-ul nu citește încă arhive): Reserved, Sinsay, Cropp, House, Mohito, Vivre,
+  Mega Image, Lidl. Cu suport pentru `.gz` ar putea intra.
+- Pagina de produs nu are prețul în HTML (se încarcă din JavaScript) sau ne trimite în altă parte: dm (trimite pe
+  prima pagină), Under Armour (prețuri doar ca text), Philips.
+- N-am găsit o pagină de produs (sitemap lipsă sau în alt format): Fashion Days, Modivo, Catena, Hervis, Domo,
+  Autodoc, Petmart, Esteto, Librarie.net, Humanitas, CCC, Penti, Colin's, Tommy Hilfiger, Nissa, Il Passo,
+  Office Shoes, Tezyo, Ecco, Sabrini, Samsonite, Beautik, Nespresso, Gant, Aldo, Crocs, Gerovital, Bath & Body Works,
+  Samsung, zooplus, Auchan (produsul încercat a dat 404).
+- Temu, Shein, AliExpress: n-am găsit automat termenii; sunt platforme cu vânzători terți.
 
 ### Ce citim de la fiecare
 

@@ -1,6 +1,7 @@
 import type { PoliteFetcher } from "./fetcher.ts";
 import { parseRobots } from "./robots.ts";
 import { parseSitemap } from "./sitemap.ts";
+import { SIMPLE_ORIGINS } from "./stores/simple.ts";
 import type { ScraperStore, StoreAdapter } from "./types.ts";
 
 /** Adresa fiecărui magazin, de unde pornim: robots.txt → sitemap-uri → pagini de produs. */
@@ -16,6 +17,7 @@ export const STORE_ORIGIN: Record<ScraperStore, string> = {
   ozone: "https://www.ozone.ro",
   f64: "https://www.f64.ro",
   mobexpert: "https://mobexpert.ro",
+  ...SIMPLE_ORIGINS,
 };
 
 /** Sitemap-urile cu produse au de obicei asta în nume; le citim întâi pe ele. */

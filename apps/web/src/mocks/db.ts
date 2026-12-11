@@ -1,5 +1,7 @@
 import {
   addDays,
+  SIMPLE_STORES,
+  type SimpleStoreCode,
   computeVerdict,
   parseProductUrl,
   titleFromUrl,
@@ -190,6 +192,7 @@ const PEERS: Record<StoreCode, StoreCode[]> = {
   f64: [],
   mobexpert: ["jysk"],
   amazon: [],
+  ...(Object.fromEntries(SIMPLE_STORES.map((s): [string, StoreCode[]] => [s.code, []])) as Record<SimpleStoreCode, StoreCode[]>),
 };
 
 const DEMO_HOST: Record<StoreCode, string> = {
@@ -205,6 +208,7 @@ const DEMO_HOST: Record<StoreCode, string> = {
   ozone: "www.ozone.ro",
   f64: "www.f64.ro",
   mobexpert: "mobexpert.ro",
+  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, new URL(s.origin).host])) as Record<SimpleStoreCode, string>),
 };
 
 const offerState = (scrape: ScrapeState): StoreOffer["state"] =>

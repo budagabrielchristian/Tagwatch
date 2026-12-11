@@ -1,5 +1,4 @@
 import { PoliteFetcher } from "./fetcher.ts";
-import { aboutyou } from "./stores/aboutyou.ts";
 import { carrefour } from "./stores/carrefour.ts";
 import { elefant } from "./stores/elefant.ts";
 import { epantofi } from "./stores/epantofi.ts";
@@ -10,6 +9,7 @@ import { f64 } from "./stores/f64.ts";
 import { mobexpert } from "./stores/mobexpert.ts";
 import { notino } from "./stores/notino.ts";
 import { ozone } from "./stores/ozone.ts";
+import { SIMPLE_ADAPTERS } from "./stores/simple.ts";
 import type { Priority } from "./fetcher.ts";
 import { jsonLdImage } from "./jsonld.ts";
 import { metaContent } from "./stores/common.ts";
@@ -26,9 +26,11 @@ export type { ScrapedProduct, ScraperStore, StoreAdapter } from "./types.ts";
 
 /**
  * itGalaxy blochează robotul nostru (403); parserul rămâne pentru când primim acces.
+ * About You nu e în listă: robotului îi trimite pagina fără produs (doar meniul), deci nu-i putem citi prețul.
+ * Parserul lui rămâne (`./stores/aboutyou.ts`) pentru când primim acces.
  * Ordinea nu contează: fiecare magazin recunoaște doar linkurile lui.
  */
-export const STORES: readonly StoreAdapter[] = [forit, itgalaxy, elefant, notino, carrefour, aboutyou, epantofi, jysk, ozone, f64, mobexpert];
+export const STORES: readonly StoreAdapter[] = [forit, itgalaxy, elefant, notino, carrefour, epantofi, jysk, ozone, f64, mobexpert, ...SIMPLE_ADAPTERS];
 
 /** Magazinul și ID-ul unui link de produs; null dacă nu e un magazin suportat. */
 export function adapterFor(url: string): { adapter: StoreAdapter; id: string } | null {

@@ -1,4 +1,4 @@
-import type { StoreCode } from "@tagwatch/shared";
+import { SIMPLE_STORES, type SimpleStoreCode, type StoreCode } from "@tagwatch/shared";
 import { cn } from "@/lib/cn";
 
 export const STORE_NAME: Record<StoreCode, string> = {
@@ -14,6 +14,7 @@ export const STORE_NAME: Record<StoreCode, string> = {
   ozone: "Ozone",
   f64: "f64",
   mobexpert: "Mobexpert",
+  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, s.name])) as Record<SimpleStoreCode, string>),
 };
 
 /** Numele magazinului ca text, fără logo-uri: interfața rămâne monocromă. */

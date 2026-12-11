@@ -1,7 +1,9 @@
 import {
   AddProductInput,
   ChangePasswordInput,
+  ForgotPasswordInput,
   LoginInput,
+  ResetPasswordInput,
   parseProductUrl,
   RegisterInput,
   UpdateAccountInput,
@@ -52,6 +54,25 @@ const authHandlers = [
     return u ? HttpResponse.json(u) : HttpResponse.json({ error: "Emailul sau parola nu se potrivesc." }, { status: 401 });
   }),
 
+  http.post("/api/auth/forgot", async ({ request }) => {
+    await delay(350);
+    const body = ForgotPasswordInput.safeParse(await request.json());
+    if (!body.success) return invalid(body.error);
+    auth.forgot(body.data.email);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post("/api/auth/reset", async ({ request }) => {
+    await delay(350);
+    const body = ResetPasswordInput.safeParse(await request.json());
+    if (!body.success) return invalid(body.error);
+    const u = await auth.reset(body.data.token, body.data.password);
+    if (u === "same") return HttpResponse.json({ error: "Parola nouă trebuie să fie diferită de cea de acum.", field: "password" }, { status: 422 });
+    return u
+      ? HttpResponse.json(u)
+      : HttpResponse.json({ error: "Linkul a expirat sau a fost folosit. Cere unul nou.", field: "token" }, { status: 410 });
+  }),
+
   http.post("/api/auth/demo", async () => {
     await fast();
     return HttpResponse.json(auth.loginDemo());
@@ -78,6 +99,7 @@ const authHandlers = [
     if (!body.success) return invalid(body.error);
     const r = await auth.changePassword(body.data.current, body.data.next);
     if (r === "wrong") return HttpResponse.json({ error: "Parola de acum nu se potrivește.", field: "current" }, { status: 422 });
+    if (r === "same") return HttpResponse.json({ error: "Parola nouă trebuie să fie diferită de cea de acum.", field: "next" }, { status: 422 });
     return r === "ok" ? new HttpResponse(null, { status: 204 }) : unauthorized();
   })),
 

@@ -8,7 +8,7 @@ import { AppShell } from "@/components/AppShell";
 import { Dashboard } from "@/routes/Dashboard";
 import { NotFound } from "@/routes/NotFound";
 import { RequireAuth } from "@/components/RequireAuth";
-import { Login, Register } from "@/routes/Auth";
+import { Login, Register, ResetPassword } from "@/routes/Auth";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -46,6 +46,7 @@ const router = createBrowserRouter([
       },
       { path: "conectare", element: <Login /> },
       { path: "cont-nou", element: <Register /> },
+      { path: "resetare-parola", element: <ResetPassword /> },
       { path: "*", element: <NotFound /> },
     ],
   },

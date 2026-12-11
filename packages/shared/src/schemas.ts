@@ -1,11 +1,20 @@
 import { z } from "zod";
+import { SIMPLE_STORES, type SimpleStoreCode } from "./simple-stores";
 
 /**
  * Magazinele pe care le putem citi (docs/surse-scraping.md). eMAG, Flanco și celelalte care cer acord
  * nu sunt aici până nu-l avem. Altex permite în termeni, dar adesea nu ne răspunde: atunci produsul apare „blocat”.
  */
-export const StoreCode = z.enum(["altex", "amazon", "forit", "carrefour", "elefant", "notino", "aboutyou", "epantofi", "jysk", "ozone", "f64", "mobexpert"]);
+export const StoreCode = z.enum([
+  "altex", "amazon", "forit", "carrefour", "elefant", "notino", "aboutyou", "epantofi", "jysk", "ozone", "f64", "mobexpert",
+  // Magazinele „simple” (simple-stores.ts), aceleași coduri în aceeași ordine.
+  "hornbach", "bonami", "okian", "flip", "technomani", "tefal", "springfarma", "animax", "autobon",
+  "hamza", "teilor", "daar", "lensa", "mac", "obsentum",
+]);
 export type StoreCode = z.infer<typeof StoreCode>;
+// Fiecare magazin simplu trebuie să aibă cod aici; altfel tipul de mai jos nu se compilează.
+const SIMPLE_CODES_ARE_STORES: SimpleStoreCode extends StoreCode ? true : never = true;
+void SIMPLE_CODES_ARE_STORES;
 
 export const Currency = z.enum(["RON", "EUR"]);
 export type Currency = z.infer<typeof Currency>;
@@ -28,6 +37,15 @@ export type VerdictCode = z.infer<typeof VerdictCode>;
 export const ScrapeState = z.enum(["queued", "fetching", "done", "failed", "blocked", "gone"]);
 export type ScrapeState = z.infer<typeof ScrapeState>;
 
+/**
+ * Magazinele de la care citim acum prețurile (au parser și ne răspund). Restul sunt recunoscute ca linkuri,
+ * dar adăugarea răspunde „Încă nu putem citi prețurile de la …”. Trebuie să fie aceleași cu `STORES` din scraper.
+ */
+export const LIVE_STORES: readonly StoreCode[] = [
+  "carrefour", "elefant", "epantofi", "f64", "forit", "jysk", "mobexpert", "notino", "ozone",
+  ...SIMPLE_STORES.map((s) => s.code),
+];
+
 /** Ce putem citi de la fiecare magazin. Ce lipsește apare în aplicație ca „Nu există date”. */
 export const STORE_DATA: Record<StoreCode, { listPrice: boolean; stock: boolean }> = {
   altex: { listPrice: true, stock: true },
@@ -43,6 +61,8 @@ export const STORE_DATA: Record<StoreCode, { listPrice: boolean; stock: boolean 
   ozone: { listPrice: true, stock: true },
   f64: { listPrice: true, stock: true },
   mobexpert: { listPrice: true, stock: true },
+  // Magazinele simple: prețul tăiat nu-l citim încă; stocul doar unde pagina îl spune.
+  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, { listPrice: false, stock: s.stock }])) as Record<SimpleStoreCode, { listPrice: boolean; stock: boolean }>),
 };
 
 const Bani = z.number().int().nonnegative();

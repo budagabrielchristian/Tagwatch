@@ -1,4 +1,5 @@
 import type { StoreCode } from "./schemas";
+import { matchSimpleStore, SIMPLE_STORES, type SimpleStoreCode } from "./simple-stores";
 
 export interface ParsedProductUrl {
   store: StoreCode;
@@ -22,6 +23,7 @@ const HOSTS: Record<Exclude<StoreCode, "amazon">, string> = {
   ozone: "ozone.ro",
   f64: "f64.ro",
   mobexpert: "mobexpert.ro",
+  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, s.host])) as Record<SimpleStoreCode, string>),
 };
 
 function parse(raw: string): URL | null {
@@ -60,6 +62,9 @@ export function parseProductUrl(raw: string): ParsedProductUrl | null {
   if (!url || !store) return null;
   const path = url.pathname;
   let m: RegExpMatchArray | null;
+
+  const simple = matchSimpleStore(raw);
+  if (simple) return { store: simple.store.code, externalId: simple.externalId, canonicalUrl: simple.canonicalUrl };
 
   switch (store) {
     case "altex": {
@@ -128,6 +133,9 @@ export function parseProductUrl(raw: string): ParsedProductUrl | null {
       // `/products/<cod>` (Shopify)
       m = clean(path).match(/^\/products\/([a-z0-9-]+)$/);
       return m ? { store, externalId: m[1]!, canonicalUrl: `https://mobexpert.ro/products/${m[1]}` } : null;
+    default:
+      // Un magazin simplu cu un link care nu e de produs (categorie, căutare).
+      return null;
   }
 }
 

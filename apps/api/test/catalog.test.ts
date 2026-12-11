@@ -183,3 +183,11 @@ describe("catalogul din sitemap-uri", () => {
     expect((await c.post("/api/products/open", { url: "https://example.com/x" })).status).toBe(422);
   });
 });
+
+describe("magazinele citite acum", () => {
+  it("lista din shared e aceeași cu cea din scraper (fără itGalaxy, care nu e în aplicație)", async () => {
+    const { STORES } = await import("@tagwatch/scraper");
+    const { LIVE_STORES } = await import("@tagwatch/shared");
+    expect(STORES.map((s) => s.id).filter((id) => id !== "itgalaxy").sort()).toEqual([...LIVE_STORES].sort());
+  });
+});

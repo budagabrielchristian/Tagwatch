@@ -3,7 +3,10 @@ import {
   AddProductInput,
   OpenProductInput,
   addDays,
+  LIVE_STORES,
   parseProductUrl,
+  SIMPLE_STORES,
+  type SimpleStoreCode,
   STORE_DATA,
   titleFromUrl,
   UpsertWatchInput,
@@ -41,6 +44,7 @@ const STORE_NAME: Record<StoreCode, string> = {
   ozone: "Ozone",
   f64: "f64",
   mobexpert: "Mobexpert",
+  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, s.name])) as Record<SimpleStoreCode, string>),
 };
 
 /** O verificare cerută de utilizator nu pleacă mai des de atât: magazinul nu trebuie încărcat degeaba. */
@@ -255,7 +259,8 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
       .where(
         and(
           ...catalogWords.map((w) => sql`${catalogItems.search} like ${`% ${w}%`}`),
-          stores.length ? inArray(catalogItems.store, stores) : undefined,
+          // Doar magazinele pe care le citim acum (About You a fost scos, dar rândurile lui pot fi încă în catalog).
+          inArray(catalogItems.store, stores.length ? stores.filter((s) => LIVE_STORES.includes(s)) : [...LIVE_STORES]),
         ),
       )
       // Titlurile scurte potrivesc de obicei mai bine („casti” → „Căști X”, nu „Suport pentru căști X Y Z”).

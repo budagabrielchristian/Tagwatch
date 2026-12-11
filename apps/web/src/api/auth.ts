@@ -32,6 +32,15 @@ export function useRegister() {
   return useMutation({ mutationFn: api.register, onSuccess: (u) => switchAccount(qc, u) });
 }
 
+export function useForgotPassword() {
+  return useMutation({ mutationFn: api.forgotPassword });
+}
+
+export function useResetPassword() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.resetPassword, onSuccess: (u) => switchAccount(qc, u) });
+}
+
 export function useDemoLogin() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: api.loginDemo, onSuccess: (u) => switchAccount(qc, u) });

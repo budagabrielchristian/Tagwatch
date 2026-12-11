@@ -1,5 +1,7 @@
 import {
+  SIMPLE_STORES,
   variantLabel,
+  type SimpleStoreCode,
   type ProductSummary,
   type ProductVariant,
   type SearchResult,
@@ -102,6 +104,9 @@ function urlFor(i: Item): string {
       return `https://www.f64.ro/${name}/p`;
     case "mobexpert":
       return `https://mobexpert.ro/products/${name}`;
+    default:
+      // Magazinele simple n-au produse în catalogul demo; un link generic, tot cu „demo”.
+      return `${SIMPLE_STORES.find((s) => s.code === i.store)!.origin}/${name}`;
   }
 }
 
@@ -194,6 +199,7 @@ const STORE_WORDS: Record<StoreCode, string> = {
   ozone: "ozone",
   f64: "f64",
   mobexpert: "mobexpert",
+  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, s.name.toLowerCase()])) as Record<SimpleStoreCode, string>),
 };
 
 /**

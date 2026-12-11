@@ -14,6 +14,8 @@ import { invalid, requireUser, type AppDeps } from "../app.ts";
 import { passwordResets, sessions, users } from "../db/schema.ts";
 import { exportFor, statsFor } from "../routes/products.ts";
 import { burnTime, hashPassword, newId, newToken, tokenHash, verifyPassword } from "../security.ts";
+
+const SAME_PASSWORD = "Parola nouă trebuie să fie diferită de cea de acum.";
 import { endSession, publicUser, startSession } from "../session.ts";
 import { HOUR } from "../time.ts";
 
@@ -102,6 +104,11 @@ export const accountRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
       .where(and(eq(passwordResets.tokenHash, hash), gt(passwordResets.expiresAt, new Date()), isNull(passwordResets.usedAt)))
       .limit(1);
     if (!reset) return reply.code(410).send({ error: "Linkul a expirat sau a fost folosit. Cere unul nou.", field: "token" });
+    // Înainte să consumăm linkul, ca omul să poată încerca altă parolă cu același link.
+    const [current] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, reset.userId)).limit(1);
+    if (current?.passwordHash && (await verifyPassword(current.passwordHash, body.data.password))) {
+      return reply.code(422).send({ error: SAME_PASSWORD, field: "password" });
+    }
     await db.update(passwordResets).set({ usedAt: new Date() }).where(eq(passwordResets.tokenHash, hash));
     const [user] = await db
       .update(users)
@@ -144,6 +151,9 @@ export const accountRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     // Contul demo n-are parolă: și-o poate seta direct.
     if (me.passwordHash && !(await verifyPassword(me.passwordHash, body.data.current))) {
       return reply.code(422).send({ error: "Parola de acum nu se potrivește.", field: "current" });
+    }
+    if (me.passwordHash && (await verifyPassword(me.passwordHash, body.data.next))) {
+      return reply.code(422).send({ error: SAME_PASSWORD, field: "next" });
     }
     await db.update(users).set({ passwordHash: await hashPassword(body.data.next) }).where(eq(users.id, me.id));
     return reply.code(204).send();

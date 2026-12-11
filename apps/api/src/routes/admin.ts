@@ -1,5 +1,5 @@
 import { adapterFor, STORES } from "@tagwatch/scraper";
-import { parseProductUrl, StoreCode, titleFromUrl } from "@tagwatch/shared";
+import { parseProductUrl, SIMPLE_STORES, StoreCode, titleFromUrl, type SimpleStoreCode } from "@tagwatch/shared";
 import { and, eq, gte, max, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { timingSafeEqual } from "node:crypto";
@@ -22,6 +22,7 @@ const HOSTS: Record<StoreCode, string> = {
   ozone: "www.ozone.ro",
   f64: "www.f64.ro",
   mobexpert: "mobexpert.ro",
+  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, new URL(s.origin).host])) as Record<SimpleStoreCode, string>),
 };
 
 const CollectInput = z.object({ urls: z.array(z.string().max(2000)).min(1).max(1000) });
