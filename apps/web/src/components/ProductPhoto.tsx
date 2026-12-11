@@ -1,5 +1,6 @@
 import { sizedImage } from "@tagwatch/shared";
 import { useState, type ReactNode } from "react";
+import { preconnect } from "react-dom";
 import { cn } from "@/lib/cn";
 
 /** Variantele de rezoluție, când fișierul urmează convenția `nume-640.webp` / `nume-1280.webp`. */
@@ -28,15 +29,26 @@ export function ProductPhoto({
   sizes?: string;
   /** Pagina produsului: varianta mare a pozelor demo. */
   large?: boolean;
+  /** Primele poze ale paginii: se cer imediat, cu prioritate, nu doar când ajung pe ecran. */
   eager?: boolean;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (!src || failed === src) return <>{fallback}</>;
   const own = src.startsWith("/");
+  const url = own ? (large ? src.replace(/-640\.webp$/, "-1280.webp") : src) : sizedImage(src, large ? 1000 : 600);
+  // Conexiunea la serverul de poze al magazinului se deschide din timp (DNS, TLS); React o cere o singură dată pe host.
+  if (eager && !own) {
+    try {
+      preconnect(new URL(url).origin);
+    } catch {
+      // adresă invalidă: o tratează `onError`
+    }
+  }
   return (
     <img
       // Pozele magazinelor: varianta micșorată, unde serverul lor o oferă (cardurile au sub 300 px).
-      src={own ? (large ? src.replace(/-640\.webp$/, "-1280.webp") : src) : sizedImage(src, large ? 1000 : 600)}
+      src={url}
+      fetchPriority={eager ? "high" : "auto"}
       srcSet={own && !large ? srcSetFor(src) : undefined}
       sizes={own && !large ? sizes : undefined}
       alt=""

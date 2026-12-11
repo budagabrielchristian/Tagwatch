@@ -54,6 +54,52 @@ describe("catalogul din sitemap-uri", () => {
     });
   });
 
+  it("ia poza și numele din sitemap-ul de poze pentru produsele fără poză, și nu le șterge la trecerea următoare", async () => {
+    t.pages.set(
+      "https://www.forit.ro/sitemap-images.xml",
+      xml(`<urlset xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+      <url><loc>https://www.forit.ro/casti-wireless-sony-wh1000-bp101</loc><image:image><image:loc>https://s1.forit.ro/images/products/101.webp</image:loc><image:caption>Căști wireless Sony WH-1000</image:caption></image:image></url>
+    </urlset>`),
+    );
+    expect(await indexer.indexStore(forit)).toBe(3);
+    const one = async () => (await rows("forit")).find((r) => r.externalId === "101")!;
+    expect(await one()).toMatchObject({
+      imageUrl: "https://s1.forit.ro/images/products/101.webp",
+      title: "Căști wireless Sony WH-1000",
+      search: " casti wireless sony wh 1000",
+    });
+    expect((await rows("forit")).find((r) => r.externalId === "102")!.imageUrl).toBeNull();
+
+    // A doua trecere: sitemap-ul de produse n-are poze, dar poza și numele bun rămân, fără rescriere.
+    const before = (await one()).seenAt.getTime();
+    t.clock.t = new Date(t.clock.t.getTime() + 7 * 24 * 60 * 60_000);
+    await indexer.indexStore(forit);
+    expect(await one()).toMatchObject({ imageUrl: "https://s1.forit.ro/images/products/101.webp", title: "Căști wireless Sony WH-1000" });
+    expect((await one()).seenAt.getTime()).toBe(before);
+  });
+
+  it("magazinele cerute de mână trec înaintea celor automate, fără a-l întrerupe pe cel în lucru", async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    const firstDone = new Promise<void>((r) => (release = r));
+    indexer.indexStore = async (a) => {
+      order.push(a.id);
+      if (order.length === 1) await firstDone;
+      return 0;
+    };
+    // Coada automată: toate magazinele (nicio trecere încă). Primul intră în lucru imediat.
+    const auto = indexer.refreshDue();
+    await new Promise((r) => setTimeout(r, 20));
+    const working = order[0]!;
+    indexer.refreshNow(["bonami", "jysk"]);
+    release();
+    await auto;
+    expect(order[0]).toBe(working);
+    expect(working).not.toMatch(/bonami|jysk/);
+    expect(order.slice(1, 3)).toEqual(["jysk", "bonami"]);
+    expect(new Set(order).size).toBe(order.length);
+  });
+
   it("la o nouă trecere rescrie doar rândurile noi sau schimbate", async () => {
     await indexer.indexStore(forit);
     const before = new Map((await rows("forit")).map((r) => [r.externalId, r.seenAt.getTime()]));

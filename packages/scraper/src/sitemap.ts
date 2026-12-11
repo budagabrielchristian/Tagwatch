@@ -24,7 +24,7 @@ export function parseSitemap(xml: string): Sitemap {
 
 export interface SitemapEntry {
   url: string;
-  /** Numele produsului, când sitemap-ul îl dă (Shopify: `<image:title>`); altfel null. */
+  /** Numele produsului, când sitemap-ul îl dă (Shopify: `<image:title>`; Bonami: `<image:caption>`); altfel null. */
   title: string | null;
   /** Prima poză (`<image:loc>`, doar https), pe serverul magazinului; altfel null. */
   imageUrl: string | null;
@@ -40,7 +40,10 @@ export function parseSitemapEntries(xml: string): { sitemaps: string[]; entries:
   for (const m of xml.matchAll(/<url>([\s\S]*?)<\/url>/g)) {
     const loc = m[1]!.match(/<loc>\s*([^<]+?)\s*<\/loc>/)?.[1];
     if (!loc) continue;
-    const title = m[1]!.match(/<image:title>\s*(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?\s*<\/image:title>/)?.[1];
+    // Numele: `image:title` (Shopify) sau, în sitemap-urile de poze, `image:caption` (Bonami).
+    const title =
+      m[1]!.match(/<image:title>\s*(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?\s*<\/image:title>/)?.[1] ??
+      m[1]!.match(/<image:caption>\s*(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?\s*<\/image:caption>/)?.[1];
     const image = m[1]!.match(/<image:loc>\s*(?:<!\[CDATA\[)?\s*(https:\/\/[^<\]\s]+)/)?.[1];
     entries.push({
       url: decodeEntities(loc),

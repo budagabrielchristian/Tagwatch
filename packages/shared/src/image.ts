@@ -19,6 +19,11 @@ export function sizedImage(url: string, width: number): string {
     u.pathname = u.pathname.replace(/^\/mnresize\/\d+\/[^/]+\//, `/mnresize/${width}/-/`);
     return u.href;
   }
+  // Bonami: `…-1000x1000.jpeg` (serverul dă mărimea cea mai apropiată).
+  if (/(^|\.)bonami\.ro$/.test(u.hostname) && /-\d+x\d+\.(jpe?g|png|webp)$/i.test(u.pathname)) {
+    u.pathname = u.pathname.replace(/-\d+x\d+\.(jpe?g|png|webp)$/i, `-${width}x${width}.$1`);
+    return u.href;
+  }
   // VTEX (f64): `/arquivos/ids/<id>-<lățime>-auto/`.
   if (u.hostname.endsWith(".vtexassets.com") && /\/arquivos\/ids\/\d+/.test(u.pathname)) {
     u.pathname = u.pathname.replace(/\/arquivos\/ids\/(\d+)(?:-\d+-\w+)?\//, `/arquivos/ids/$1-${width}-auto/`);

@@ -51,10 +51,11 @@ function Status({ p }: { p: ProductSummary }) {
   );
 }
 
-function Photo({ p, pending }: { p: ProductSummary; pending: boolean }) {
+function Photo({ p, pending, eager }: { p: ProductSummary; pending: boolean; eager: boolean }) {
   return (
     <ProductPhoto
       src={p.imageUrl}
+      eager={eager}
       sizes="(min-width: 1024px) 270px, (min-width: 520px) 50vw, 100vw"
       className="transition-transform duration-[400ms] ease-out group-hover:scale-[1.03] group-hover:duration-[600ms]"
       fallback={<Placeholder p={p} pending={pending} />}
@@ -120,7 +121,7 @@ export function ProductCard({
         )}
       >
         <div className="aspect-[3/2] overflow-hidden rounded-xl bg-surface-2 min-[520px]:aspect-[4/3]">
-          <Photo p={p} pending={pending} />
+          <Photo p={p} pending={pending} eager={index < 4} />
         </div>
 
         <div className="flex flex-1 flex-col px-2 pb-2 pt-4">

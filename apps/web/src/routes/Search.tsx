@@ -6,7 +6,7 @@ import {
 } from "@tagwatch/shared";
 import { Check, SlidersHorizontal, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useSettings } from "@/api/auth";
@@ -128,6 +128,19 @@ export function Search() {
 
   const all = results ?? [];
   const shown = useMemo(() => applyFilters(all, f), [all, f]);
+  // Cardurile se desenează câte o pagină, pe măsură ce derulezi: 200 deodată întârzie pozele primelor cu o secundă.
+  const [limit, setLimit] = useState(PAGE);
+  // Înapoi la prima pagină doar când se schimbă căutarea, filtrele (din adresă) sau rezultatele.
+  const resetKey = JSON.stringify(f);
+  useEffect(() => setLimit(PAGE), [resetKey, results]);
+  const more = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = more.current;
+    if (!el || limit >= shown.length) return;
+    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && setLimit((l) => l + PAGE), { rootMargin: "800px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [limit, shown.length]);
   const kinds = useMemo(
     () => SizeKindsIn(all),
     [all],
@@ -243,11 +256,14 @@ export function Search() {
               )}
             </div>
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {shown.map((r) => (
-                <ResultCard key={productKey(r)} r={r} sizes={f.sizes} query={f.q} />
-              ))}
-            </ul>
+            <>
+              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {shown.slice(0, limit).map((r, i) => (
+                  <ResultCard key={productKey(r)} r={r} sizes={f.sizes} query={f.q} first={i < FIRST_ROW} />
+                ))}
+              </ul>
+              {limit < shown.length && <div ref={more} className="h-px" aria-hidden="true" />}
+            </>
           )}
         </section>
       </div>
@@ -461,7 +477,12 @@ function PriceRange({ min, max, onChange }: { min: number | null; max: number | 
   );
 }
 
-function ResultCard({ r, sizes, query }: { r: SearchResult; sizes: string[]; query: string }) {
+/** Primele rezultate (rândul de sus, pe orice ecran): pozele lor se cer imediat. */
+const FIRST_ROW = 6;
+/** Câte carduri se adaugă odată în pagina de căutare. */
+const PAGE = 24;
+
+function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes: string[]; query: string; first?: boolean }) {
   const navigate = useNavigate();
   const add = useAddProduct();
   const openProduct = useOpenProduct();
@@ -514,6 +535,7 @@ function ResultCard({ r, sizes, query }: { r: SearchResult; sizes: string[]; que
         >
           <ProductPhoto
             src={r.imageUrl}
+            eager={first}
             className="transition-transform duration-[400ms] ease-out group-hover:scale-[1.03]"
             fallback={
               <span className="photo-empty flex h-full w-full items-center justify-center font-mono text-sm text-ink-2">

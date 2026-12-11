@@ -203,19 +203,29 @@ Pagini: acasă (vitrina pentru vizitatori, lista proprie pentru cei conectați),
 
 ## 7. Faze
 
-| Faza | Ce livrezi | Stare |
+Gata (până pe 11 decembrie 2026): frontendul, schemele comune și detectorul; scraper-ul politicos cu 25 de magazine
+(10 cu parser propriu, 15 „simple” din tabel); catalogul din sitemap-uri (~2 milioane de produse); API-ul cu conturi,
+produse, mărimi, alerte salvate, resetarea parolei și 48 de teste; pagina oricărui produs fără urmărire; pozele prin
+link; paginile rapide (citire urgentă, catalog pe rând).
+
+Ce urmează, în ordine. Fiecare fază e utilă singură; ordinea vine din ce ne costă să amânăm.
+
+| Faza | Ce livrezi | De ce acum |
 |---|---|---|
-| ✓ | Frontend, scheme Zod comune, detectorul de reduceri cu teste | gata |
-| ✓ | Scraper politicos cu 10 magazine, teste pe fixture-uri, test live | gata |
-| ✓ | Catalogul de căutare din sitemap-uri (~600.000 de produse, fără prețuri), index `pg_trgm` | gata |
-| ✓ | API cu conturi, produse, mărimi, alerte salvate; worker în fundal; colectare; health | gata |
-| 1 (acum) | **Colectarea:** 50–100 de produse reale din sitemap-uri, server lăsat pornit | de pornit; fiecare zi pierdută e istoric pierdut |
-| 2 | Teste API: conturi, CSRF, resetare parolă, doi utilizatori pe același produs, alerte | de făcut |
-| 3 | Trimiterea alertelor: evaluare, ore de liniște, deduplicare, email + Telegram | de făcut |
-| 4 | Canary zilnic, HTML-ul eșecurilor salvat, pagina de health în frontend, pagina de resetare a parolei | de făcut |
-| 5 | Verdicte salvate noaptea, calibrarea pragurilor pe reducerile de ianuarie | după ~30–90 de zile de date |
-| 6 | Mai multe surse: cereri de acces fără comision (Altex, eMAG etc.), magazine noi care permit scraping-ul (Hornbach, după termeni); prețul în alte magazine după GTIN | cererile se pot trimite acum |
-| 7 | Găzduire (VPS cu Docker, Postgres, HTTPS, `SECURE_COOKIES=1`, `DEMO_ACCOUNT=0`, backup), Sentry, pagini legale | înainte de lansare |
+| 1 | **Găzduire și colectare:** VPS cu Docker (API + Postgres), HTTPS, `SECURE_COOKIES=1`, `DEMO_ACCOUNT=0`, backup zilnic; serverul pornit non-stop, cu 50–100 de produse urmărite pe magazin | Verdictul are nevoie de 30–90 de zile de istoric, iar fiecare zi fără server e istoric pierdut. Postgres scoate și ultimele încetiniri (PGlite rulează în firul serverului). Reducerile de ianuarie trebuie prinse. |
+| 2 | **Prețul tăiat la magazinele „simple”:** citit din JSON-LD (`priceSpecification` cu `StrikethroughPrice`/`ListPrice`) sau din pagină, magazin cu magazin | Fără preț tăiat nu există verdict, iar la cele 15 magazine noi nu-l citim deloc. E diferența dintre „urmărim prețul” și „spunem dacă reducerea e reală”. |
+| 3 | **Trimiterea alertelor:** evaluarea regulilor după fiecare citire, ore de liniște, fără dubluri; email (Resend sau Brevo) și Telegram | Alertele sunt motivul pentru care cineva își face cont; acum se salvează, dar nu pleacă. |
+| 4 | **Ținerea magazinelor în viață:** verificare zilnică a 3 produse cunoscute pe magazin, alertă către noi la o schimbare de pagină, HTML-ul eșecurilor păstrat, pagina de health în frontend | Cu 25 de magazine, unul se strică aproape sigur în fiecare lună; fără canary aflăm de la utilizatori. |
+| 5 | **Mai multe magazine, după efort:** (a) sitemap-uri `.gz`: Reserved, Sinsay, Cropp, House, Mohito, Vivre, Mega Image, Lidl; (b) pagina românească a rețelelor: IKEA, Deichmann, Motivi, Parfois, Rituals; (c) parsere proprii: Freshful, Sport Vision, Profihairshop; (d) termenii citiți de mână: Intimissimi, KIKO, Meli Melo, Dormeo, BSB | (a) e o singură schimbare pentru 8 magazine. Fiecare magazin intră doar după regulile din `docs/surse-scraping.md`. |
+| 6 | **Cereri de acces fără comision:** eMAG, Altex, Flanco, Dedeman, Decathlon, Libris, iStyle, About You și ceilalți din „Doar cu acordul lor” | Răspunsurile durează săptămâni; scrisoarea se poate trimite oricând, în paralel cu restul. |
+| 7 | **Ce face Tagwatch diferit, pe pagini publice:** verificarea regulii celor 30 de zile pe fiecare produs redus; prețul de azi față de intervalul obișnuit; pagina „Scăderi reale”; scorul de sinceritate al fiecărui magazin; raportul de reduceri reale (Black Friday, ianuarie) | Are nevoie de istoric (faza 1) și de prețul tăiat (faza 2). Aduce vizitatori fără cont și presă. |
+| 8 | **Lansarea publică:** pagini legale (confidențialitate, termeni, cookie-uri), un avocat pentru dreptul asupra bazelor de date, Sentry | Înainte să anunțăm site-ul. |
+| 9 | **Calibrarea verdictelor** pe reducerile de ianuarie; verdicte salvate noaptea | După ~30–90 de zile de date. |
+| Mai târziu | Același produs în alte magazine (cod de bare); alertă pe cuvinte („televizor 55”); rezumat pe email; extensie de browser; răsfoire pe categorii; prețul pe unitate | Ideile din README, punctul 12. |
+
+**Reparații mici, oricând:** mesajul „robots.txt nu permite …/robots.txt” când robots.txt n-a putut fi citit;
+lista de sub căutare deschide și ea pagina produsului (acum doar îl urmărește); un produs fără preț pe pagină apare
+„Fără stoc” (ar trebui „Magazinul nu afișează prețul”); titlurile din link în catalog, până la prima citire; numele de la Technomani se termină în „ - Technomani.ro”. Test live pe 11 decembrie 2026: toate cele 15 magazine noi, 30 din 30 de produse citite.
 
 ---
 

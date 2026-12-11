@@ -12,7 +12,6 @@ import { focusSearch, SearchDockProvider, useSearchDock } from "@/lib/search-doc
 import { crossfade } from "@/motion/presets";
 import { spring } from "@/motion/tokens";
 import { Logo } from "./Logo";
-import { PhotoCredits } from "./PhotoCredits";
 import { ProductSearch, type SearchPick } from "./ProductSearch";
 import { StoreStrip } from "./StoreStrip";
 
@@ -191,18 +190,6 @@ function Shell() {
       </main>
 
       <StoreStrip />
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-[13px] text-ink-2 sm:px-6">
-          <p>
-            Linkurile duc direct la magazine; nu primim comision.
-            {import.meta.env.MODE === "mock" && " Datele afișate acum sunt demonstrative."}
-            <span className="ml-2 hidden sm:inline">
-              Scurtături: <kbd className="font-mono">N</kbd> produs nou, <kbd className="font-mono">/</kbd> caută.
-            </span>
-          </p>
-          <PhotoCredits />
-        </div>
-      </footer>
       <ScrollRestoration />
     </div>
   );

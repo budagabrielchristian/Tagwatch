@@ -17,6 +17,12 @@ describe("sizedImage", () => {
     );
   });
 
+  it("Bonami: mărimea din numele fișierului", () => {
+    expect(sizedImage("https://1.bonami.ro/images/fit-crop-fill/9e/e8/9ee8-1000x1000.jpeg", 600)).toBe(
+      "https://1.bonami.ro/images/fit-crop-fill/9e/e8/9ee8-600x600.jpeg",
+    );
+  });
+
   it("lasă neschimbate celelalte poze și pe cele proprii", () => {
     expect(sizedImage("https://s1.forit.ro/images/products/2204226.webp", 600)).toBe("https://s1.forit.ro/images/products/2204226.webp");
     expect(sizedImage("/demo/casti-640.webp", 600)).toBe("/demo/casti-640.webp");

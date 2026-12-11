@@ -44,7 +44,9 @@ export const CATALOG = {
 };
 
 /** Sitemap-uri care nu au produse: nu le cerem degeaba. */
-const NOT_PRODUCTS = /(image|blog|post|article|categor|brand|cms|tag|author|news|stire)/i;
+const NOT_PRODUCTS = /(blog|post|article|categor|brand|cms|tag|author|news|stire)/i;
+/** Sitemap-urile de poze: citite la urmă și doar dacă unor produse le lipsește poza (Bonami, Teilor, DAAR). */
+const IMAGE_SITEMAP = /image/i;
 const PRODUCT_HINT = /product|produs/i;
 const fileName = (url: string) => url.split("?")[0]!.split("/").pop()!.replace(/sitemap/gi, "");
 
@@ -67,8 +69,10 @@ export class CatalogIndexer {
   private readonly now: () => Date;
   private timer: NodeJS.Timeout | null = null;
   private running = false;
-  private chain: Promise<void> = Promise.resolve();
+  /** Magazinele la rând, în ordine, fiecare cu promisiunea care se împlinește când e gata. */
+  private readonly queue: { adapter: StoreAdapter; done: Promise<void>; resolve: () => void }[] = [];
   private readonly queued = new Map<string, Promise<void>>();
+  private draining = false;
 
   constructor(
     private readonly db: Db,
@@ -92,7 +96,8 @@ export class CatalogIndexer {
   /** Reindexează acum magazinele cerute (toate, fără listă), oricând au fost citite ultima dată. Nu așteaptă. */
   refreshNow(stores?: string[]) {
     const chosen = catalogStores().filter((a) => !stores?.length || stores.includes(a.id));
-    for (const a of chosen) void this.enqueue(a);
+    // Cererea de mână trece înaintea reîmprospătărilor automate care așteaptă (nu întrerupe magazinul în lucru).
+    for (const a of [...chosen].reverse()) void this.enqueue(a, true);
     return chosen.map((a) => a.id);
   }
 
@@ -100,19 +105,37 @@ export class CatalogIndexer {
    * Magazinele se reindexează unul câte unul. Baza locală și citirea sitemap-urilor rulează în același fir cu
    * serverul; mai multe deodată l-ar ține ocupat secunde întregi. Un magazin deja la rând nu se adaugă a doua oară.
    */
-  private enqueue(adapter: StoreAdapter): Promise<void> {
+  private enqueue(adapter: StoreAdapter, first = false): Promise<void> {
+    const at = this.queue.findIndex((q) => q.adapter.id === adapter.id);
+    if (at >= 0 && first) this.queue.unshift(...this.queue.splice(at, 1));
     const pending = this.queued.get(adapter.id);
     if (pending) return pending;
-    const job = this.chain
-      .then(() => this.indexStore(adapter))
-      .then(
-        () => undefined,
-        (e) => this.log(`catalog ${adapter.name}: ${e instanceof Error ? e.message : String(e)}`),
-      )
-      .finally(() => this.queued.delete(adapter.id));
-    this.queued.set(adapter.id, job);
-    this.chain = job;
-    return job;
+    let resolve!: () => void;
+    const done = new Promise<void>((r) => (resolve = r));
+    const job = { adapter, done, resolve };
+    if (first) this.queue.unshift(job);
+    else this.queue.push(job);
+    this.queued.set(adapter.id, done);
+    void this.drain();
+    return done;
+  }
+
+  private async drain() {
+    if (this.draining) return;
+    this.draining = true;
+    try {
+      for (let job = this.queue.shift(); job; job = this.queue.shift()) {
+        try {
+          await this.indexStore(job.adapter);
+        } catch (e) {
+          this.log(`catalog ${job.adapter.name}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        this.queued.delete(job.adapter.id);
+        job.resolve();
+      }
+    } finally {
+      this.draining = false;
+    }
   }
 
   /** Reindexează magazinele scadente, unul după altul. */
@@ -150,8 +173,8 @@ export class CatalogIndexer {
   }
 
   /** Amprentele rândurilor existente ale unui magazin, citite în pagini, ca baza să nu stea ocupată mult odată. */
-  private async knownItems(store: StoreCode): Promise<Map<string, number>> {
-    const known = new Map<string, number>();
+  private async knownItems(store: StoreCode): Promise<KnownRows> {
+    const known = new KnownRows();
     let after = "";
     for (;;) {
       const page = await this.db
@@ -160,7 +183,7 @@ export class CatalogIndexer {
         .where(and(eq(catalogItems.store, store), gt(catalogItems.externalId, after)))
         .orderBy(asc(catalogItems.externalId))
         .limit(2_000);
-      for (const r of page) known.set(r.id, fingerprint(r.url, r.title, r.imageUrl));
+      for (const r of page) known.add(r.id, hash(r.url), hash(r.title), r.imageUrl ? hash(r.imageUrl) : 0);
       if (page.length < 2_000) return known;
       after = page.at(-1)!.id;
       await sleep(CATALOG.pauseMs);
@@ -173,12 +196,38 @@ export class CatalogIndexer {
     const started = this.now();
     const seen = new Set<string>();
     let pending: (typeof catalogItems.$inferInsert)[] = [];
+    /** Rânduri existente de actualizat pe loc: doar ce s-a schimbat; o poză sau un nume bun nu se șterg. */
+    let changes: { id: string; url?: string; title?: string; imageUrl?: string }[] = [];
+    /** Produsele văzute fără poză, nici în catalog, nici în sitemap: le căutăm în sitemap-urile de poze. */
+    const imageless = new Set<string>();
     let error: string | null = null;
 
     // Ce e deja în catalog (ID → amprenta link/nume/poză): rândurile neschimbate nu le mai rescriem.
     const known = await this.knownItems(store);
 
+    const flushChanges = async () => {
+      const rows = changes;
+      changes = [];
+      for (const c of rows) {
+        await this.db
+          .update(catalogItems)
+          .set({
+            ...(c.url ? { url: c.url } : {}),
+            ...(c.title ? { title: c.title, search: searchText(c.title) } : {}),
+            ...(c.imageUrl ? { imageUrl: c.imageUrl } : {}),
+            seenAt: started,
+          })
+          .where(and(eq(catalogItems.store, store), eq(catalogItems.externalId, c.id)));
+      }
+    };
+
+    // Întâi rândurile noi, apoi modificările: o poză din sitemap-ul de poze poate fi pentru un rând încă nescris.
     const flush = async () => {
+      await flushNew();
+      if (changes.length) await flushChanges();
+    };
+
+    const flushNew = async () => {
       if (!pending.length) return;
       const rows = pending;
       pending = [];
@@ -208,10 +257,12 @@ export class CatalogIndexer {
       let failedSitemaps = 0;
 
       while (queue.length && read < CATALOG.maxSitemaps) {
-        // Sitemap-urile de produse primele; arhivele .gz și cele de imagini, articole sau categorii le sărim.
-        queue.sort((a, b) => Number(PRODUCT_HINT.test(fileName(b))) - Number(PRODUCT_HINT.test(fileName(a))));
+        // Sitemap-urile de produse primele, cele de poze la urmă; arhivele .gz, articolele și categoriile le sărim.
+        const rank = (u: string) => (IMAGE_SITEMAP.test(fileName(u)) ? 2 : PRODUCT_HINT.test(fileName(u)) ? 0 : 1);
+        queue.sort((a, b) => rank(a) - rank(b));
         const next = queue.shift()!;
         if (visited.has(next) || next.endsWith(".gz") || NOT_PRODUCTS.test(fileName(next))) continue;
+        if (IMAGE_SITEMAP.test(fileName(next)) && !imageless.size) continue;
         visited.add(next);
         read++;
         const page = await this.readSitemap(next);
@@ -226,20 +277,47 @@ export class CatalogIndexer {
           if (i % 500 === 499) await sleep(0);
           if (!adapter.productId(entry.url)) continue;
           const parsed = parseProductUrl(entry.url);
-          if (!parsed || parsed.store !== store || seen.has(parsed.externalId)) continue;
-          const title = entry.title ?? titleFromUrl(entry.url, 200);
-          if (!title) continue;
-          seen.add(parsed.externalId);
-          if (known.get(parsed.externalId) === fingerprint(parsed.canonicalUrl, title, entry.imageUrl)) continue;
-          pending.push({
-            store,
-            externalId: parsed.externalId,
-            url: parsed.canonicalUrl,
-            title,
-            imageUrl: entry.imageUrl,
-            search: searchText(title),
-            seenAt: started,
-          });
+          if (!parsed || parsed.store !== store) continue;
+          const id = parsed.externalId;
+          if (seen.has(id)) {
+            // Văzut deja fără poză: sitemap-ul de poze i-o dă, împreună cu numele adevărat (`image:caption`).
+            if (entry.imageUrl && imageless.delete(id)) {
+              changes.push({ id, imageUrl: entry.imageUrl, title: entry.title ?? undefined });
+              if (changes.length >= CATALOG.batch) await flush();
+            }
+            continue;
+          }
+          const existing = known.get(id);
+          const linkTitle = entry.title ? null : titleFromUrl(entry.url, 200);
+          // Un produs nou fără nume (nici în sitemap, nici în link, ex. doar un cod) nu intră în catalog.
+          if (!existing && !entry.title && !linkTitle) continue;
+          seen.add(id);
+          if (!entry.imageUrl && !existing?.image) imageless.add(id);
+          if (!existing) {
+            const title = (entry.title ?? linkTitle)!;
+            pending.push({
+              store,
+              externalId: id,
+              url: parsed.canonicalUrl,
+              title,
+              imageUrl: entry.imageUrl,
+              search: searchText(title),
+              seenAt: started,
+            });
+          } else {
+            // Un nume făcut din link nu înlocuiește unul mai bun salvat; o poză lipsă nu o șterge pe cea salvată.
+            // Excepție: linkul s-a schimbat (alt slug), deci și numele făcut din el.
+            const urlChanged = hash(parsed.canonicalUrl) !== existing.url;
+            const title = entry.title ?? (urlChanged ? linkTitle : null);
+            const change = {
+              id,
+              url: urlChanged ? parsed.canonicalUrl : undefined,
+              title: title && hash(title) !== existing.title ? title : undefined,
+              imageUrl: entry.imageUrl && hash(entry.imageUrl) !== existing.image ? entry.imageUrl : undefined,
+            };
+            if (change.url || change.title || change.imageUrl) changes.push(change);
+            if (changes.length >= CATALOG.batch) await flush();
+          }
           if (pending.length >= CATALOG.batch) await flush();
         }
       }
@@ -254,7 +332,7 @@ export class CatalogIndexer {
 
     // Produsele care nu mai apar în sitemap ies din catalog, dar doar după o trecere completă, fără erori.
     if (!error && seen.size) {
-      const gone = [...known.keys()].filter((id) => !seen.has(id));
+      const gone = [...known.ids()].filter((id) => !seen.has(id));
       for (let i = 0; i < gone.length; i += CATALOG.batch) {
         await sleep(CATALOG.pauseMs);
         await this.db
@@ -273,13 +351,49 @@ export class CatalogIndexer {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** O amprentă scurtă (FNV-1a, 32 de biți) a ce păstrăm despre un produs; ține puțin în memorie pentru sute de mii. */
-function fingerprint(url: string, title: string, imageUrl: string | null | undefined): number {
-  const text = `${url}\n${title}\n${imageUrl ?? ""}`;
+/** Amprentele unui rând din catalog: link, nume și poză (0 = fără poză), fiecare separat. */
+interface Known {
+  url: number;
+  title: number;
+  image: number;
+}
+
+/**
+ * Amprentele rândurilor unui magazin, ținute compact: un index pe ID și trei șiruri de numere de 32 de biți.
+ * Elefant are peste un milion de rânduri; câte un obiect pe rând ar costa de câteva ori mai multă memorie.
+ */
+class KnownRows {
+  private index = new Map<string, number>();
+  private data = new Uint32Array(3 * 1024);
+
+  add(id: string, url: number, title: number, image: number) {
+    const i = this.index.size;
+    if (3 * i + 3 > this.data.length) {
+      const bigger = new Uint32Array(this.data.length * 2);
+      bigger.set(this.data);
+      this.data = bigger;
+    }
+    this.data.set([url, title, image], 3 * i);
+    this.index.set(id, i);
+  }
+
+  get(id: string): Known | undefined {
+    const i = this.index.get(id);
+    if (i === undefined) return undefined;
+    return { url: this.data[3 * i]!, title: this.data[3 * i + 1]!, image: this.data[3 * i + 2]! };
+  }
+
+  ids() {
+    return this.index.keys();
+  }
+}
+
+/** O amprentă scurtă (FNV-1a, 32 de biți): ține puțin în memorie pentru sute de mii de rânduri. */
+function hash(text: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  return h >>> 0;
+  return (h >>> 0) || 1;
 }
