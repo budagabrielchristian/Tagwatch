@@ -1,5 +1,5 @@
 import type { StoreOffer } from "@tagwatch/shared";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { NO_DATA, retryText, stockText } from "@/lib/availability";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatRelative } from "@/lib/format";
@@ -31,12 +31,22 @@ export function StoreOffers({
   offers,
   demo,
   variant,
+  following = new Set<string>(),
+  onTrackAll,
+  trackingAll = false,
 }: {
   offers: StoreOffer[];
   /** La produsele demonstrative magazinele nu au pagini reale, deci nu le legăm. */
   demo: boolean;
   variant: string | null;
+  /** Produsele (ID-uri) pe care le urmărește deja utilizatorul, ca să le marcăm. */
+  following?: Set<string>;
+  /** Urmărește produsul și în magazinele încă neurmărite. */
+  onTrackAll?: (offers: StoreOffer[]) => void;
+  trackingAll?: boolean;
 }) {
+  const byName = offers.some((o) => o.match === "name");
+  const notFollowed = offers.filter((o) => o.productId && !o.tracked && !following.has(o.productId));
   const sorted = sortOffers(offers);
   const own = offers.find((o) => o.tracked);
   const ownPrice = own && buyable(own) ? own.priceBani : null;
@@ -53,9 +63,11 @@ export function StoreOffers({
           Prețul în magazine
         </h2>
         {offers.length > 1 && (
-        <p className="text-[13px] text-ink-2">
-          {variant ? `${variant[0]!.toUpperCase()}${variant.slice(1)}, găsită` : "Același produs, găsit"} după codul de bare
-        </p>
+          <p className="text-[13px] text-ink-2">
+            {byName
+              ? "Același model, găsit după nume (marcă, model, memorie). Verifică numele înainte să cumperi."
+              : `${variant ? `${variant[0]!.toUpperCase()}${variant.slice(1)}, găsită` : "Același produs, găsit"} după codul de bare`}
+          </p>
         )}
       </div>
 
@@ -70,7 +82,7 @@ export function StoreOffers({
             const best = o === cheapest && offers.length > 1;
             const Row = demo ? "div" : "a";
             return (
-              <li key={o.store} className="border-b border-line last:border-b-0">
+              <li key={o.productId ?? o.store} className="border-b border-line last:border-b-0">
                 <Row
                   {...(demo ? {} : { href: o.url, target: "_blank", rel: "noopener noreferrer" })}
                   className={cn(
@@ -81,9 +93,9 @@ export function StoreOffers({
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-[15px] font-medium text-ink">{STORE_NAME[o.store]}</span>
-                      {o.tracked && (
+                      {(o.tracked || (o.productId && following.has(o.productId))) && (
                         <span className="inline-flex h-5 items-center rounded-md bg-surface-2 px-1.5 text-[12px] font-medium text-ink-2">
-                          urmărit
+                          {o.tracked ? "pagina asta" : "urmărit"}
                         </span>
                       )}
                       {best && (
@@ -92,6 +104,11 @@ export function StoreOffers({
                         </span>
                       )}
                     </span>
+                    {o.match === "name" && o.title && (
+                      <span className="mt-0.5 block truncate text-[13px] text-ink" title={o.title}>
+                        {o.title}
+                      </span>
+                    )}
                     <span className="mt-0.5 block text-[13px] text-ink-2">
                       {o.state === "blocked" ? (
                         <span className="text-warn">{retryText(o.retryAt)}</span>
@@ -143,6 +160,21 @@ export function StoreOffers({
             );
           })}
         </ul>
+      )}
+      {onTrackAll && !demo && notFollowed.length > 0 && byName && (
+        <button
+          type="button"
+          disabled={trackingAll}
+          onClick={() => onTrackAll(notFollowed)}
+          className="mt-4 inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong px-4 text-[14px] font-medium text-ink transition-[background-color,translate] duration-150 hover:bg-surface-2 disabled:opacity-60 pointer-fine:hover:-translate-y-px"
+        >
+          <Plus size={16} aria-hidden="true" />
+          {trackingAll
+            ? "Le adăugăm…"
+            : notFollowed.length === 1
+              ? `Urmărește-l și la ${STORE_NAME[notFollowed[0]!.store]}`
+              : `Urmărește-l și în celelalte ${notFollowed.length} magazine`}
+        </button>
       )}
       <p className="mt-3 text-[13px] text-ink-2">
         Linkurile duc direct la magazin. Nu primim comision de la niciun magazin.

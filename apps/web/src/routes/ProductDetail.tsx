@@ -1,4 +1,4 @@
-import { STORE_DATA, type ProductDetail as Product, type WatchRule } from "@tagwatch/shared";
+import { STORE_DATA, type ProductDetail as Product, type StoreOffer, type WatchRule } from "@tagwatch/shared";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -15,6 +15,8 @@ import { ApiError } from "@/api/client";
 import { toast } from "sonner";
 import {
   useAddProduct,
+  useProducts,
+  useTrackOffers,
   useDeleteProduct,
   useProduct,
   useRefreshProduct,
@@ -116,6 +118,9 @@ function ProductView({ product: p }: { product: Product }) {
     );
   const upsert = useUpsertWatch();
   const { data: watches } = useWatches(!guest);
+  const { data: mine } = useProducts(!guest);
+  const following = new Set((mine ?? []).map((x) => x.id));
+  const trackOffers = useTrackOffers();
   const { data: telegram } = useTelegram(!guest);
   const [range, setRange] = useState<Range>("90");
   const [table, setTable] = useState(false);
@@ -135,6 +140,25 @@ function ProductView({ product: p }: { product: Product }) {
     : "var(--c-ink)";
   const ref = referencePrice(p);
   const cheaper = cheaperElsewhere(p.offers);
+
+  /** Urmărește modelul și la celelalte magazine (și pagina asta, dacă n-o urmărește), cu alerta de aici. */
+  const trackAll = (others: StoreOffer[]) => {
+    const own = p.offers.find((o) => o.tracked);
+    const list = !tracked && own ? [{ ...own, title: p.title }, ...others] : others;
+    const alert = existing ? { rule: existing.rule, minDropPct: existing.minDropPct } : null;
+    trackOffers.mutate(
+      { offers: list, alert },
+      {
+        onSuccess: (added) =>
+          toast(
+            added
+              ? `Urmărești acum ${added} ${added === 1 ? "produs nou" : "produse noi"}${alert ? ", cu aceeași alertă" : ""}.`
+              : "Le urmăreai deja.",
+          ),
+        onError: (e) => toast.error(e.message),
+      },
+    );
+  };
 
   const saveAlert = (rule: WatchRule, minDropPct: number | null) => {
     upsert.mutate(
@@ -356,7 +380,14 @@ function ProductView({ product: p }: { product: Product }) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-6">
-          <StoreOffers offers={p.offers} demo={isDemo} variant={p.variant} />
+          <StoreOffers
+            offers={p.offers}
+            demo={isDemo}
+            variant={p.variant}
+            following={following}
+            trackingAll={trackOffers.isPending}
+            onTrackAll={guest ? undefined : trackAll}
+          />
 
           <section
             aria-labelledby="chart-heading"

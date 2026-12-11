@@ -149,6 +149,12 @@ export const StoreOffer = z.object({
   retryAt: z.string().nullable(),
   /** Oferta magazinului în care utilizatorul a adăugat produsul. */
   tracked: z.boolean(),
+  /** Pagina produsului la noi, ca să-l poți urmări și acolo. */
+  productId: z.string().optional(),
+  /** Numele de la magazin, la ofertele găsite după nume (să verifici că e același model). */
+  title: z.string().optional(),
+  /** Cum am găsit oferta: produsul deschis, după codul de bare sau după nume (marcă, model, memorie). */
+  match: z.enum(["own", "barcode", "name"]).optional(),
 });
 export type StoreOffer = z.infer<typeof StoreOffer>;
 
@@ -203,6 +209,8 @@ export const SearchResult = z.object({
   variants: z.array(ProductVariant).optional(),
   /** Pentru filtrele paginii de căutare; null când nu le știm. */
   category: z.string().nullable(),
+  /** Marca, când o recunoaștem în nume. */
+  brand: z.string().nullable().optional(),
   color: z.string().nullable(),
   /** Prețul tăiat afișat acum de magazin, dacă e o reducere. */
   listPriceBani: Bani.nullable(),

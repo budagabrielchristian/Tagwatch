@@ -2,9 +2,43 @@ import { describe, expect, it } from "vitest";
 import { searchCatalog } from "@/mocks/catalog";
 import { applyFilters, type Filters } from "@/routes/Search";
 
-const base: Filters = { q: "", categories: [], stores: [], colors: [], sizes: [], min: null, max: null, discounted: false, sort: "relevanta" };
+const shoesRow = {
+  store: "forit" as const,
+  externalId: "",
+  url: "https://www.forit.ro/x-bp1",
+  title: "Pantofi",
+  priceBani: null as number | null,
+  currency: "RON" as const,
+  imageUrl: null,
+  category: "Încălțăminte",
+  color: null,
+  listPriceBani: null,
+};
+
+const base: Filters = {
+  q: "",
+  categories: [],
+  brands: [],
+  stores: [],
+  colors: [],
+  sizes: [],
+  min: null,
+  max: null,
+  discounted: false,
+  priced: false,
+  sort: "relevanta",
+};
 
 describe("filtrele paginii de căutare", () => {
+  it("marca și „doar cu preț citit”", () => {
+    const rows = [
+      { ...shoesRow, externalId: "1", brand: "Nike", priceBani: 30000 },
+      { ...shoesRow, externalId: "2", brand: "Adidas", priceBani: null, source: "catalog" as const },
+    ];
+    expect(applyFilters(rows, { ...base, brands: ["Nike"] }).map((r) => r.externalId)).toEqual(["1"]);
+    expect(applyFilters(rows, { ...base, priced: true }).map((r) => r.externalId)).toEqual(["1"]);
+  });
+
   const shoes = searchCatalog("sneakers", [], null);
 
   it("mărimea păstrează doar produsele care o au și nu e epuizată", () => {

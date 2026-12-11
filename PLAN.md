@@ -221,7 +221,7 @@ Ce urmează, în ordine. Fiecare fază e utilă singură; ordinea vine din ce ne
 | 7 | **Ce face Tagwatch diferit, pe pagini publice:** verificarea regulii celor 30 de zile pe fiecare produs redus; prețul de azi față de intervalul obișnuit; pagina „Scăderi reale”; scorul de sinceritate al fiecărui magazin; raportul de reduceri reale (Black Friday, ianuarie) | Are nevoie de istoric (faza 1) și de prețul tăiat (faza 2). Aduce vizitatori fără cont și presă. |
 | 8 | **Lansarea publică:** pagini legale (confidențialitate, termeni, cookie-uri), un avocat pentru dreptul asupra bazelor de date, Sentry | Înainte să anunțăm site-ul. |
 | 9 | **Calibrarea verdictelor** pe reducerile de ianuarie; verdicte salvate noaptea | După ~30–90 de zile de date. |
-| Mai târziu | Același produs în alte magazine (cod de bare); alertă pe cuvinte („televizor 55”); rezumat pe email; extensie de browser; răsfoire pe categorii; prețul pe unitate | Ideile din README, punctul 12. |
+| Mai târziu | Același produs în alte magazine după cod de bare (după nume e gata, vezi README punctul 8); alertă pe cuvinte („televizor 55”); rezumat pe email; extensie de browser; răsfoire pe categorii; prețul pe unitate | Ideile din README, punctul 12. |
 
 **Reparații mici, oricând:** mesajul „robots.txt nu permite …/robots.txt” când robots.txt n-a putut fi citit;
 lista de sub căutare deschide și ea pagina produsului (acum doar îl urmărește); un produs fără preț pe pagină apare

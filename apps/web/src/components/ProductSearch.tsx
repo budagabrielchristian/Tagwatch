@@ -83,6 +83,8 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
   const [term, setTerm] = useState(initial);
   const [open, setOpen] = useState(Boolean(initial));
   const [active, setActive] = useState(0);
+  /** A ales un rezultat cu săgețile: Enter îl deschide; altfel Enter arată toate rezultatele. */
+  const [picked, setPicked] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const localInput = useRef<HTMLInputElement | null>(null);
@@ -113,7 +115,10 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
   const short = !link && value.trim().length < 2;
   const showPanel = open && !short;
 
-  useEffect(() => setActive(0), [term, link?.externalId]);
+  useEffect(() => {
+    setActive(0);
+    setPicked(false);
+  }, [term, link?.externalId]);
   useEffect(() => setSizing(null), [value]);
 
   // Un clic în afara câmpului închide lista.
@@ -194,7 +199,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
           aria-expanded={showPanel}
           aria-controls={`${id}-list`}
           aria-autocomplete="list"
-          aria-activedescendant={showPanel && count > 0 ? optionId(active) : undefined}
+          aria-activedescendant={showPanel && count > 0 && (picked || link) ? optionId(active) : undefined}
           aria-describedby={`${id}-hint`}
           autoComplete="off"
           spellCheck={false}
@@ -209,13 +214,20 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
             if (e.key === "ArrowDown" && count) {
               e.preventDefault();
               setOpen(true);
-              setActive((a) => (a + 1) % count);
+              setActive((a) => (picked ? (a + 1) % count : 0));
+              setPicked(true);
             } else if (e.key === "ArrowUp" && count) {
               e.preventDefault();
-              setActive((a) => (a - 1 + count) % count);
-            } else if (e.key === "Enter" && showPanel && count && !sizing) {
+              setActive((a) => (picked ? (a - 1 + count) % count : count - 1));
+              setPicked(true);
+            } else if (e.key === "Enter" && !sizing && (link || (picked && showPanel && count))) {
+              // Un link lipit sau un rezultat ales cu săgețile.
               e.preventDefault();
-              choose(active);
+              choose(link ? 0 : active);
+            } else if (e.key === "Enter" && !sizing && !link) {
+              // Altfel, Enter caută: toate rezultatele, cu filtre.
+              e.preventDefault();
+              showAll();
             } else if (e.key === "Escape") {
               if (sizing) setSizing(null);
               else if (open) setOpen(false);
@@ -264,7 +276,8 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
         )}
       </div>
       <p id={`${id}-hint`} className="sr-only">
-        Scrie numele produsului și alege-l din listă cu săgețile și Enter. Merge și un link de produs.
+        Scrie numele produsului și apasă Enter pentru toate rezultatele, sau alege unul din listă cu săgețile. Merge și
+        un link de produs.
       </p>
 
       <AnimatePresence>
@@ -320,7 +333,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
 
               {!link &&
                 results.map((r, i) => (
-                  <Option key={productKey(r)} id={optionId(i)} index={i} active={active === i} onHover={setActive} onChoose={choose}>
+                  <Option key={productKey(r)} id={optionId(i)} index={i} active={picked && active === i} onHover={setActive} onChoose={choose}>
                     <span data-thumb className="h-14 w-[72px] shrink-0 overflow-hidden rounded-xl">
                       <ProductPhoto src={r.imageUrl} fallback={<span className="photo-empty block h-full w-full" />} />
                     </span>

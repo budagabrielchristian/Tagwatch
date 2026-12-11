@@ -5,11 +5,12 @@ import {
   type ProductDetail,
   type ProductSummary,
   type SearchResult,
+  type StoreOffer,
   type UpsertWatchInput,
   type Watch,
 } from "@tagwatch/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, ApiError } from "./client";
 
 export const keys = {
   products: ["products"] as const,
@@ -21,8 +22,9 @@ export const keys = {
 const isPending = (p: Pick<ProductSummary, "scrape">) => p.scrape === "queued" || p.scrape === "fetching";
 
 /** Cât timp un produs e verificat în fundal, interogăm des ca să arătăm progresul. */
-export function useProducts() {
+export function useProducts(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: keys.products,
     queryFn: api.listProducts,
     refetchInterval: (q) => (q.state.data?.some(isPending) ? 1500 : false),
@@ -33,7 +35,14 @@ export function useProduct(id: string) {
   return useQuery({
     queryKey: keys.product(id),
     queryFn: () => api.getProduct(id),
-    refetchInterval: (q) => (q.state.data && isPending(q.state.data) ? 1500 : false),
+    // Și cât se citesc prețurile din celelalte magazine (cel mult 2 minute de la deschidere).
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      if (!d) return false;
+      if (isPending(d)) return 1500;
+      const waiting = d.offers.some((o) => o.match === "name" && o.state === "ok" && !o.lastCheckedAt);
+      return waiting && q.state.dataUpdateCount < 40 ? 3000 : false;
+    },
   });
 }
 
@@ -248,6 +257,36 @@ export function useOpenProduct() {
         });
       }
       void qc.invalidateQueries({ queryKey: keys.product(id), exact: true });
+    },
+  });
+}
+
+/**
+ * Urmărește același model și la celelalte magazine (ofertele găsite după nume), cu aceeași alertă, dacă e una.
+ * Întoarce câte produse noi a adăugat.
+ */
+export function useTrackOffers() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ offers, alert }: { offers: StoreOffer[]; alert: Omit<UpsertWatchInput, "productId"> | null }) => {
+      let added = 0;
+      for (const o of offers) {
+        let id: string | undefined;
+        try {
+          id = (await api.addProduct({ url: o.url, title: o.title })).id;
+          added++;
+        } catch (e) {
+          // Îl urmărea deja: punem doar alerta.
+          if (e instanceof ApiError && e.status === 409) id = e.data?.existingId;
+          else throw e;
+        }
+        if (id && alert) await api.upsertWatch({ ...alert, productId: id });
+      }
+      return added;
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.products });
+      void qc.invalidateQueries({ queryKey: keys.watches });
     },
   });
 }

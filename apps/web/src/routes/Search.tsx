@@ -40,12 +40,14 @@ function useFilters() {
   const filters = {
     q: params.get("q") ?? "",
     categories: list("cat"),
+    brands: list("marca"),
     stores: list("magazin"),
     colors: list("culoare"),
     sizes: list("marime"),
     min: num("min"),
     max: num("max"),
     discounted: params.get("reduse") === "1",
+    priced: params.get("cu-pret") === "1",
     sort: (SORTS.some((s) => s.value === params.get("sort")) ? params.get("sort") : "relevanta") as Sort,
   };
   const update = (patch: Record<string, string | string[] | null>) => {
@@ -88,7 +90,9 @@ const EUR_RON = 5;
 export function applyFilters(results: SearchResult[], f: Filters): SearchResult[] {
   const out = results.filter((r) => {
     if (f.categories.length && !f.categories.includes(r.category ?? "")) return false;
+    if (f.brands.length && !f.brands.includes(r.brand ?? "")) return false;
     if (f.stores.length && !f.stores.includes(r.store)) return false;
+    if (f.priced && r.priceBani == null) return false;
     if (f.colors.length && !f.colors.includes(r.color ?? "")) return false;
     if (f.sizes.length && matchingVariants(r, f.sizes).length === 0) return false;
     if (f.discounted && discountOf(r) == null) return false;
@@ -146,7 +150,7 @@ export function Search() {
     [all],
   );
   const activeCount =
-    f.categories.length + f.stores.length + f.colors.length + f.sizes.length + (f.min != null || f.max != null ? 1 : 0) + (f.discounted ? 1 : 0);
+    f.categories.length + f.brands.length + f.stores.length + f.colors.length + f.sizes.length + (f.min != null || f.max != null ? 1 : 0) + (f.discounted ? 1 : 0) + (f.priced ? 1 : 0);
 
   const mySizes = kinds
     .map((k) => (settings?.preferences.sizes[k] ? `${k}:${settings.preferences.sizes[k]}` : null))
@@ -248,7 +252,7 @@ export function Search() {
               {activeCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => update({ cat: null, magazin: null, culoare: null, marime: null, min: null, max: null, reduse: null })}
+                  onClick={() => update({ cat: null, marca: null, magazin: null, culoare: null, marime: null, min: null, max: null, reduse: null, "cu-pret": null })}
                   className="mt-4 inline-flex h-11 items-center rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
                 >
                   Șterge filtrele
@@ -296,12 +300,15 @@ function FilterPanel({
   toggle: (key: string, value: string) => void;
 }) {
   const categories = facet(all, (r) => r.category);
+  // Mărcile, cele mai des întâlnite primele (într-o căutare de „telefon” pot fi zeci).
+  const brands = facet(all, (r) => r.brand ?? null).sort((a, b) => b[1] - a[1]);
   const stores = facet(all, (r) => r.store);
   const colors = facet(all, (r) => r.color);
   const sizesIn = (kind: SizeKind) => {
     const present = new Set(all.filter((r) => sizeKindFor(r.category) === kind).flatMap((r) => r.variants?.map((v) => v.label) ?? []));
     return SIZE_OPTIONS[kind].sizes.filter((s) => present.has(s));
   };
+  const [showBrands, setShowBrands] = useState(false);
   const usingMine = mySizes.length > 0 && mySizes.every((s) => f.sizes.includes(s)) && f.sizes.length === mySizes.length;
 
   return (
@@ -313,11 +320,35 @@ function FilterPanel({
         onChange={(v) => update({ reduse: v ? "1" : null })}
       />
 
+      <Toggle
+        label="Doar cu preț citit"
+        hint="Fără produsele din catalog al căror preț nu l-am citit încă."
+        checked={f.priced}
+        onChange={(v) => update({ "cu-pret": v ? "1" : null })}
+      />
+
       {categories.length > 1 && (
-        <Group title="Categorie">
+        <Group title="Tip de produs">
           {categories.map(([c, n]) => (
             <CheckRow key={c} label={c} count={n} checked={f.categories.includes(c)} onChange={() => toggle("cat", c)} />
           ))}
+        </Group>
+      )}
+
+      {brands.length > 1 && (
+        <Group title="Marcă">
+          {(showBrands ? brands : brands.slice(0, 8)).map(([b, n]) => (
+            <CheckRow key={b} label={b} count={n} checked={f.brands.includes(b)} onChange={() => toggle("marca", b)} />
+          ))}
+          {brands.length > 8 && (
+            <button
+              type="button"
+              onClick={() => setShowBrands((v) => !v)}
+              className="w-fit text-[14px] text-link underline-offset-4 hover:underline"
+            >
+              {showBrands ? "Mai puține" : `Toate cele ${brands.length}`}
+            </button>
+          )}
         </Group>
       )}
 
