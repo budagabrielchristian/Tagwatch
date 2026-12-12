@@ -210,14 +210,17 @@ export interface ParsedQuery {
   terms: QueryTerm[];
   /** Termenii care trebuie să apară în nume (unul dintre variante). */
   required: QueryTerm[];
+  /** Cere anume produse recondiționate/folosite („iphone recondiționat”, „sh”) sau resigilate; null = oricare. */
+  condition: "refurbished" | "open_box" | null;
   /** Căutarea e chiar despre accesorii („husă s25”), deci nu le trimitem la coadă. */
   accessories: boolean;
 }
 
 /** Desface textul căutat în termeni, cu sinonime și rădăcini. */
 export function parseQuery(q: string): ParsedQuery {
+  const { rest, condition } = conditionInQuery(words(q));
   const terms: QueryTerm[] = [];
-  for (const w of words(q).slice(0, 8)) {
+  for (const w of rest.slice(0, 8)) {
     if (w.length < 2 && !/\d/.test(w)) continue;
     // Un cuvânt general de tip („telefon”, „shoes”, „mobilă”) caută tot tipul; unul anume („canapele”, „căști”)
     // rămâne obligatoriu, cu rădăcina și traducerea lui.
@@ -234,7 +237,21 @@ export function parseQuery(q: string): ParsedQuery {
   // Cuvintele generale de tip sunt obligatorii doar când nu e nimic altceva („telefoane”, „shoes”).
   const plain = terms.filter((t) => !t.kind);
   const required = plain.length ? plain : terms;
-  return { terms, required, accessories };
+  return { terms, required, condition, accessories };
+}
+
+/** Scoate din căutare cuvintele despre stare: ele aleg produsele după stare, nu după nume. */
+function conditionInQuery(all: string[]): { rest: string[]; condition: ParsedQuery["condition"] } {
+  const openBox = (w: string) => /^resigilat[aei]?$/.test(w);
+  const refurbished = (w: string) => /^(reconditionat[aei]?|refurbished)$/.test(w);
+  if (all.some(openBox)) return { rest: all.filter((w) => !openBox(w)), condition: "open_box" };
+  if (all.some(refurbished)) return { rest: all.filter((w) => !refurbished(w)), condition: "refurbished" };
+  // „Second hand” și „sh” doar lângă un dispozitiv („iphone sh”): altfel pot fi dintr-un titlu de carte.
+  const used = (w: string, i: number) =>
+    w === "sh" || w === "secondhand" || (w === "second" && all[i + 1] === "hand") || (w === "hand" && all[i - 1] === "second");
+  const rest = all.filter((w, i) => !used(w, i));
+  const device = rest.some((w) => PHONE_LINE.test(w) || PHONE_BRAND.test(w)) || ["Telefoane", "Laptopuri", "Tablete", "Ceasuri"].includes(kindOf(rest.join(" ")) ?? "");
+  return rest.length < all.length && device ? { rest, condition: "refurbished" } : { rest: all, condition: null };
 }
 
 /**

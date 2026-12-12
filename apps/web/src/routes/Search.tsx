@@ -1,6 +1,10 @@
 import {
+  CONDITION_LABEL,
+  CONDITIONS,
+  needsGrade,
   SIZE_OPTIONS,
   sizeKindFor,
+  type Condition,
   type SearchResult,
   type SizeKind,
 } from "@tagwatch/shared";
@@ -13,6 +17,7 @@ import { useSettings } from "@/api/auth";
 import { productKey, useAddProduct, useOpenProduct, useProducts, useSearchAll } from "@/api/queries";
 import { inputClass } from "@/components/TextField";
 import { SizePicker, sizeKey, type SearchPick } from "@/components/ProductSearch";
+import { ConditionBadge } from "@/components/ConditionBadge";
 import { ProductPhoto } from "@/components/ProductPhoto";
 import { STORE_NAME } from "@/components/StoreChip";
 import { Switch } from "@/components/Switch";
@@ -41,6 +46,7 @@ function useFilters() {
     q: params.get("q") ?? "",
     categories: list("cat"),
     brands: list("marca"),
+    conditions: list("stare"),
     stores: list("magazin"),
     colors: list("culoare"),
     sizes: list("marime"),
@@ -91,8 +97,9 @@ export function applyFilters(results: SearchResult[], f: Filters): SearchResult[
   const out = results.filter((r) => {
     if (f.categories.length && !f.categories.includes(r.category ?? "")) return false;
     if (f.brands.length && !f.brands.includes(r.brand ?? "")) return false;
+    if (f.conditions.length && !f.conditions.includes(r.condition ?? "new")) return false;
     if (f.stores.length && !f.stores.includes(r.store)) return false;
-    if (f.priced && r.priceBani == null) return false;
+    if (f.priced && r.priceBani == null && r.lastPriceBani == null) return false;
     if (f.colors.length && !f.colors.includes(r.color ?? "")) return false;
     if (f.sizes.length && matchingVariants(r, f.sizes).length === 0) return false;
     if (f.discounted && discountOf(r) == null) return false;
@@ -150,7 +157,7 @@ export function Search() {
     [all],
   );
   const activeCount =
-    f.categories.length + f.brands.length + f.stores.length + f.colors.length + f.sizes.length + (f.min != null || f.max != null ? 1 : 0) + (f.discounted ? 1 : 0) + (f.priced ? 1 : 0);
+    f.categories.length + f.brands.length + f.conditions.length + f.stores.length + f.colors.length + f.sizes.length + (f.min != null || f.max != null ? 1 : 0) + (f.discounted ? 1 : 0) + (f.priced ? 1 : 0);
 
   const mySizes = kinds
     .map((k) => (settings?.preferences.sizes[k] ? `${k}:${settings.preferences.sizes[k]}` : null))
@@ -252,7 +259,7 @@ export function Search() {
               {activeCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => update({ cat: null, marca: null, magazin: null, culoare: null, marime: null, min: null, max: null, reduse: null, "cu-pret": null })}
+                  onClick={() => update({ cat: null, marca: null, stare: null, magazin: null, culoare: null, marime: null, min: null, max: null, reduse: null, "cu-pret": null })}
                   className="mt-4 inline-flex h-11 items-center rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
                 >
                   Șterge filtrele
@@ -302,6 +309,9 @@ function FilterPanel({
   const categories = facet(all, (r) => r.category);
   // Mărcile, cele mai des întâlnite primele (într-o căutare de „telefon” pot fi zeci).
   const brands = facet(all, (r) => r.brand ?? null).sort((a, b) => b[1] - a[1]);
+  const conditions = facet(all, (r) => r.condition ?? "new").sort(
+    (a, b) => CONDITIONS.indexOf(a[0] as Condition) - CONDITIONS.indexOf(b[0] as Condition),
+  );
   const stores = facet(all, (r) => r.store);
   const colors = facet(all, (r) => r.color);
   const sizesIn = (kind: SizeKind) => {
@@ -326,6 +336,20 @@ function FilterPanel({
         checked={f.priced}
         onChange={(v) => update({ "cu-pret": v ? "1" : null })}
       />
+
+      {conditions.some(([c]) => c !== "new") && (
+        <Group title="Stare">
+          {conditions.map(([c, n]) => (
+            <CheckRow
+              key={c}
+              label={CONDITION_LABEL[c as Condition]}
+              count={n}
+              checked={f.conditions.includes(c)}
+              onChange={() => toggle("stare", c)}
+            />
+          ))}
+        </Group>
+      )}
 
       {categories.length > 1 && (
         <Group title="Tip de produs">
@@ -580,6 +604,7 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
             {STORE_NAME[r.store]}
             {r.category && <> · {r.category}</>}
             {r.color && <> · {r.color}</>}
+            <ConditionBadge condition={r.condition} className="ml-2 align-middle" />
           </p>
           <h2 className="mt-1 line-clamp-2 min-h-12 text-base font-medium leading-6 text-ink">
             <button
@@ -598,8 +623,15 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
                 {matching.length === 0 && variants.some((v) => v.priceBani !== r.priceBani) ? "de la " : ""}
                 {formatMoney(price, r.currency)}
               </span>
+            ) : r.lastPriceBani != null ? (
+              <>
+                <span className="text-[22px] font-medium leading-7 tracking-[-0.02em] text-ink-2 tabular-nums">
+                  {formatMoney(r.lastPriceBani, r.currency)}
+                </span>
+                <span className="text-[13px] text-ink-2">fără stoc · ultimul preț</span>
+              </>
             ) : (
-              <span className="text-base text-ink-2">{r.source === "catalog" ? "Prețul îl citim când îl urmărești" : "Nu există date"}</span>
+              <span className="text-base text-ink-2">{r.source === "catalog" ? needsGrade(r) ? "Prețul depinde de stare" : "Prețul îl citim când îl urmărești" : "Nu există date"}</span>
             )}
             {discount != null && matching.length === 0 && (
               <>
@@ -613,7 +645,7 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
             {direct
               ? `${kind ? `Mărimea ${direct.label}` : direct.label}: ${direct.inStock === null ? "stoc: nu există date" : "în stoc"}`
               : variants.length
-                ? `${variants.length} ${kind ? "mărimi" : "variante"}, ${variants.filter((v) => v.inStock !== false).length} disponibile`
+                ? `${variants.length} ${kind ? "mărimi" : needsGrade(r) ? "stări" : "variante"}, ${variants.filter((v) => v.inStock !== false).length} disponibile`
                 : " "}
             {trackedVariants.length > 0 && <> · urmărești {trackedVariants.map((v) => v.label).join(", ")}</>}
           </p>
@@ -634,6 +666,8 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
                 onClick={() => {
                   if (direct) track({ url: direct.url, title: r.title, imageUrl: r.imageUrl, variant: direct.label });
                   else if (variants.length) setPicking((v) => !v);
+                  // Flip, încă necitit: stările și prețurile lor apar pe pagina produsului.
+                  else if (needsGrade(r)) view();
                   else track({ url: r.url, title: r.title, imageUrl: r.imageUrl });
                 }}
                 className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
@@ -645,8 +679,12 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
                       ? "Închide"
                       : kind
                         ? "Alege mărimea"
-                        : "Alege varianta"
-                    : "Urmărește"}
+                        : needsGrade(r)
+                          ? "Alege starea"
+                          : "Alege varianta"
+                    : needsGrade(r)
+                      ? "Alege starea"
+                      : "Urmărește"}
                 {picking && <X size={15} aria-hidden="true" />}
               </button>
             )}

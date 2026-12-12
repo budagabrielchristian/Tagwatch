@@ -1,4 +1,4 @@
-import { LIVE_STORES, modelKey, sameModelScore, type StoreCode } from "@tagwatch/shared";
+import { conditionOf, hasGrades, LIVE_STORES, modelKey, needsGrade, sameModelScore, type Condition, type StoreCode } from "@tagwatch/shared";
 import { and, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "./db/index.ts";
 import { catalogItems, products } from "./db/schema.ts";
@@ -11,6 +11,7 @@ export interface ModelMatch {
   url: string;
   title: string;
   imageUrl: string | null;
+  condition: Condition;
   score: number;
 }
 
@@ -24,7 +25,8 @@ const likeSafe = (s: string) => s.replace(/[%_\\]/g, "\\$&");
 
 /**
  * Același model la alte magazine, după nume: aceeași marcă, aceleași cuvinte de model („s25”, „16”), aceeași
- * variantă („Ultra”, „Pro”) și aceeași memorie, când numele o spun. Fără accesorii. Cel mult unul pe magazin.
+ * variantă („Ultra”, „Pro”) și aceeași memorie, când numele o spun. Fără accesorii. Cel mult unul pe magazin și pe
+ * stare: un magazin poate avea și varianta nouă, și una resigilată.
  */
 export async function findSameModel(db: Db, p: { id: string; store: StoreCode; title: string }): Promise<ModelMatch[]> {
   const hit = cache.get(p.id);
@@ -60,14 +62,17 @@ export async function findSameModel(db: Db, p: { id: string; store: StoreCode; t
         )
         .limit(100),
     ]);
-    const best = new Map<StoreCode, ModelMatch>();
+    const best = new Map<string, ModelMatch>();
     for (const c of [...fromProducts, ...fromCatalog]) {
-      if (!stores.includes(c.store)) continue;
+      // Stările unui dispozitiv (Flip) sunt pe pagina lui: aici intră pagina, nu fiecare stare.
+      if (!stores.includes(c.store) || (hasGrades(c.store) && !needsGrade(c))) continue;
       const score = sameModelScore(key, modelKey(c.title));
       if (score <= 0) continue;
-      const prev = best.get(c.store);
+      const condition = ("condition" in c ? c.condition : null) ?? conditionOf(c.store, c.title);
+      const slot = `${c.store}|${condition}`;
+      const prev = best.get(slot);
       if (prev && prev.score >= score) continue;
-      best.set(c.store, { store: c.store, externalId: c.externalId, url: c.url, title: c.title, imageUrl: c.imageUrl, score });
+      best.set(slot, { store: c.store, externalId: c.externalId, url: c.url, title: c.title, imageUrl: c.imageUrl, condition, score });
     }
     matches = [...best.values()].sort((a, b) => b.score - a.score).slice(0, MAX_STORES);
   }

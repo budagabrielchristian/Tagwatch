@@ -194,7 +194,11 @@ describe("PoliteFetcher", () => {
       }) as typeof fetch,
     });
     const bulk = fetcher.get("https://s.ro/sitemap.xml", { lane: "bulk" });
-    const pages = await Promise.all([fetcher.get("https://s.ro/a"), fetcher.get("https://s.ro/b")]);
+    const reading = Promise.all([fetcher.get("https://s.ro/a"), fetcher.get("https://s.ro/b")]);
+    // Serverul ocupat 90 ms: prima cerere pleacă târziu, iar următoarea tot trebuie să păstreze pauza.
+    await new Promise((r) => setTimeout(r, 20));
+    for (const end = Date.now() + 90; Date.now() < end; );
+    const pages = await reading;
     expect(pages.map((p) => p.html)).toEqual(["A", "B"]);
     release();
     expect((await bulk).status).toBe(200);

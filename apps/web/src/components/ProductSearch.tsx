@@ -1,15 +1,17 @@
-import { parseProductUrl, sizeKindFor, type SearchResult } from "@tagwatch/shared";
+import { needsGrade, parseProductUrl, sizeKindFor, titleFromUrl, type SearchResult } from "@tagwatch/shared";
 import { useSettings } from "@/api/auth";
 import { ArrowLeft, Check, Link2, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useNavigate } from "react-router";
-import { productKey, usePreview, useSearch } from "@/api/queries";
+import { productKey, useOpenProduct, usePreview, useSearch } from "@/api/queries";
 import { PENDING_SEARCH_KEY } from "./LockedSearch";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/format";
 import { pressTap } from "@/motion/presets";
 import { dur, ease, spring } from "@/motion/tokens";
+import { toast } from "sonner";
+import { ConditionBadge } from "./ConditionBadge";
 import { ProductPhoto } from "./ProductPhoto";
 import { STORE_NAME } from "./StoreChip";
 
@@ -102,6 +104,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
   /** Produsul pentru care se alege mărimea; null cât timp se vede lista de rezultate. */
   const [sizing, setSizing] = useState<SearchResult | null>(null);
   const navigate = useNavigate();
+  const openProduct = useOpenProduct();
   /** Toate rezultatele, cu filtre, pe pagina de căutare. */
   const showAll = () => {
     const q = value.trim();
@@ -145,6 +148,25 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
     // Un produs cu mărimi se urmărește pe mărime: întâi alegi mărimea.
     if (r?.variants?.length) {
       setSizing(r);
+      return;
+    }
+    // Flip: fiecare stare are prețul ei, iar cât nu le știm, deschidem pagina, unde se alege.
+    const page = link ?? r;
+    if (page && needsGrade(page)) {
+      const pick: SearchResult = r ?? {
+        store: page.store,
+        externalId: page.externalId,
+        url: link!.canonicalUrl,
+        title: titleFromUrl(link!.canonicalUrl) ?? "Produs",
+        priceBani: null,
+        listPriceBani: null,
+        currency: "RON",
+        imageUrl: null,
+        category: null,
+        color: null,
+      };
+      openProduct.mutate(pick, { onSuccess: ({ id }) => onOpen(id), onError: (e) => toast.error(e.message) });
+      reset();
       return;
     }
     if (link) {
@@ -343,12 +365,16 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                       </span>
                       <span className="mt-0.5 block text-[13px] text-ink-2">
                         {STORE_NAME[r.store]}
+                        <ConditionBadge condition={r.condition} className="ml-2 align-middle" />
                         {r.variants?.length ? ` · ${r.variants.length} ${sizeKindFor(r.category) ? "mărimi" : "variante"}` : ""}
                         {r.priceBani != null && (
                           <>
                             {" · "}
                             <span className="font-medium text-ink tabular-nums">{formatMoney(r.priceBani, r.currency)}</span>
                           </>
+                        )}
+                        {r.priceBani == null && r.lastPriceBani != null && (
+                          <> · <span className="tabular-nums">{formatMoney(r.lastPriceBani, r.currency)}</span>, fără stoc</>
                         )}
                       </span>
                     </span>

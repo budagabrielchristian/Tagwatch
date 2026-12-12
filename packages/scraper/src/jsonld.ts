@@ -135,3 +135,15 @@ export function jsonLdImage(html: string): string | null {
   }
   return null;
 }
+
+/** `itemCondition` al primei oferte din pagină („https://schema.org/UsedCondition”), dacă îl are. */
+export function jsonLdCondition(html: string): string | null {
+  for (const block of jsonLdBlocks(html)) {
+    for (const n of nodes(block)) {
+      if (!(hasType(n, "Product") || hasType(n, "ProductGroup"))) continue;
+      const own = str(n["itemCondition"]) ?? nodes(n["offers"]).map((o) => str(o["itemCondition"])).find(Boolean);
+      if (own) return own;
+    }
+  }
+  return null;
+}

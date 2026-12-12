@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONDITIONS } from "./condition";
 import { SIMPLE_STORES, type SimpleStoreCode } from "./simple-stores";
 
 /**
@@ -15,6 +16,9 @@ export type StoreCode = z.infer<typeof StoreCode>;
 // Fiecare magazin simplu trebuie să aibă cod aici; altfel tipul de mai jos nu se compilează.
 const SIMPLE_CODES_ARE_STORES: SimpleStoreCode extends StoreCode ? true : never = true;
 void SIMPLE_CODES_ARE_STORES;
+
+/** Starea produsului (`condition.ts`); lipsă = nou. */
+export const ConditionCode = z.enum(CONDITIONS);
 
 export const Currency = z.enum(["RON", "EUR"]);
 export type Currency = z.infer<typeof Currency>;
@@ -114,6 +118,8 @@ export const ProductSummary = z.object({
   listPriceBani: Bani.nullable(),
   /** Prețul de la verificarea anterioară, ca să arătăm o scădere proaspătă. */
   previousPriceBani: Bani.nullable(),
+  /** Fără stoc: ultimul preț afișat de magazin. Nu poți cumpăra la el, deci nu intră în `priceBani`, istoric sau verdict. */
+  lastPriceBani: Bani.nullable().optional(),
   /** null: magazinul nu spune (JYSK). */
   inStock: z.boolean().nullable(),
   min30Bani: Bani.nullable(),
@@ -129,8 +135,9 @@ export const ProductSummary = z.object({
   addedAt: z.string(),
   /** Fotografia produsului (URL). Null până avem una. */
   imageUrl: z.string().nullable(),
-  /** Mărimea (sau cantitatea, culoarea) urmărită, ca „mărimea 38”; null când produsul nu are variante. */
+  /** Mărimea (sau cantitatea, culoarea, starea) urmărită, ca „mărimea 38”; null când produsul nu are variante. */
   variant: z.string().nullable(),
+  condition: ConditionCode.optional(),
 });
 export type ProductSummary = z.infer<typeof ProductSummary>;
 
@@ -140,6 +147,8 @@ export const StoreOffer = z.object({
   url: z.string(),
   /** null când nu e în stoc. */
   priceBani: Bani.nullable(),
+  /** Fără stoc: ultimul preț afișat de magazin. Nu poți cumpăra la el, deci nu intră în `priceBani`, istoric sau verdict. */
+  lastPriceBani: Bani.nullable().optional(),
   currency: Currency,
   /** null: magazinul nu spune. */
   inStock: z.boolean().nullable(),
@@ -155,6 +164,9 @@ export const StoreOffer = z.object({
   title: z.string().optional(),
   /** Cum am găsit oferta: produsul deschis, după codul de bare sau după nume (marcă, model, memorie). */
   match: z.enum(["own", "barcode", "name"]).optional(),
+  condition: ConditionCode.optional(),
+  /** Starea dispozitivului recondiționat („Bun”, „Ca nou”), când magazinul are mai multe. */
+  grade: z.string().optional(),
 });
 export type StoreOffer = z.infer<typeof StoreOffer>;
 
@@ -203,6 +215,8 @@ export const SearchResult = z.object({
   url: z.string(),
   title: z.string(),
   priceBani: z.number().int().nullable(),
+  /** Fără stoc: ultimul preț afișat de magazin. Nu poți cumpăra la el, deci nu intră în `priceBani`, istoric sau verdict. */
+  lastPriceBani: Bani.nullable().optional(),
   currency: Currency,
   imageUrl: z.string().nullable(),
   /** Mărimile, când produsul are; utilizatorul alege una înainte să-l urmărească. */
@@ -211,6 +225,7 @@ export const SearchResult = z.object({
   category: z.string().nullable(),
   /** Marca, când o recunoaștem în nume. */
   brand: z.string().nullable().optional(),
+  condition: ConditionCode.optional(),
   color: z.string().nullable(),
   /** Prețul tăiat afișat acum de magazin, dacă e o reducere. */
   listPriceBani: Bani.nullable(),

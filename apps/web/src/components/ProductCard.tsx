@@ -13,6 +13,7 @@ import { listItem } from "@/motion/presets";
 import { spring } from "@/motion/tokens";
 import { AlertControl } from "./alerts/AlertControl";
 import { DropChip, PriceDelta } from "./PriceDelta";
+import { ConditionBadge } from "./ConditionBadge";
 import { ProductPhoto } from "./ProductPhoto";
 import { STORE_NAME } from "./StoreChip";
 import { VerdictBadge } from "./VerdictBadge";
@@ -127,7 +128,8 @@ export function ProductCard({
         <div className="flex flex-1 flex-col px-2 pb-2 pt-4">
           <p className="text-[13px] font-medium text-ink-2" aria-live="polite">
             {STORE_NAME[p.store]}
-            {p.variant && <> · {p.variant}</>} · <Status p={p} />
+            {p.variant && p.condition !== "refurbished" && <> · {p.variant}</>} · <Status p={p} />
+            <ConditionBadge condition={p.condition} grade={p.condition === "refurbished" ? p.variant : null} className="ml-2 align-middle" />
           </p>
           <h3 className="mt-1.5 min-h-12">
             <Link
@@ -174,10 +176,15 @@ export function ProductCard({
                     </span>
                   )}
                 </span>
-              ) : (
-                <span className="text-base leading-7 text-ink-2">
-                  Fără preț
+              ) : p.lastPriceBani != null ? (
+                <span className="block leading-tight">
+                  <span className="block text-[22px] font-medium leading-7 tracking-[-0.02em] text-ink-2 tabular-nums">
+                    {formatMoney(p.lastPriceBani, p.currency)}
+                  </span>
+                  <span className="block text-[13px] text-ink-2">ultimul preț</span>
                 </span>
+              ) : (
+                <span className="text-base leading-7 text-ink-2">Fără preț</span>
               )}
               {ref &&
                 p.priceBani != null &&

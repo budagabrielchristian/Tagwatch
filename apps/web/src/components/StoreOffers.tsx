@@ -1,8 +1,10 @@
-import type { StoreOffer } from "@tagwatch/shared";
+import { needsGrade, parseProductUrl, type StoreOffer } from "@tagwatch/shared";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { NO_DATA, retryText, stockText } from "@/lib/availability";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatRelative } from "@/lib/format";
+import { productKey } from "@/api/queries";
+import { ConditionBadge } from "./ConditionBadge";
 import { STORE_NAME } from "./StoreChip";
 
 /** Se poate cumpăra acum, după ce știm: are preț, nu e fără stoc, magazinul a răspuns. */
@@ -14,10 +16,27 @@ export function sortOffers(offers: StoreOffer[]): StoreOffer[] {
   return [...offers].sort((a, b) => rank(a) - rank(b) || (a.priceBani ?? Infinity) - (b.priceBani ?? Infinity));
 }
 
-/** Cel mai ieftin magazin în stoc, dacă e altul decât cel urmărit și chiar mai ieftin. */
+const isNew = (o: StoreOffer) => !o.condition || o.condition === "new";
+
+/** Urmărește deja oferta? După magazin, ID și stare, din link: starea aleasă are alt produs decât pagina Flip. */
+const follows = (o: StoreOffer, following: Set<string>) => {
+  const parsed = parseProductUrl(o.url);
+  return parsed != null && following.has(productKey(parsed));
+};
+
+/** Un dispozitiv Flip încă necitit: nu știm stările, deci n-avem ce urmări. */
+const unpicked = (o: StoreOffer) => {
+  const parsed = parseProductUrl(o.url);
+  return parsed != null && needsGrade(parsed);
+};
+
+/**
+ * Cel mai ieftin magazin în stoc, dacă e altul decât cel urmărit și chiar mai ieftin. Lângă un produs nou contează
+ * doar cele noi: unul folosit e mai ieftin din alt motiv.
+ */
 export function cheaperElsewhere(offers: StoreOffer[]): StoreOffer | null {
   const own = offers.find((o) => o.tracked);
-  const best = sortOffers(offers)[0];
+  const best = sortOffers(own && isNew(own) ? offers.filter(isNew) : offers)[0];
   if (!best || best.tracked || !buyable(best)) return null;
   if (own && buyable(own) && own.priceBani! <= best.priceBani!) return null;
   return best;
@@ -39,18 +58,20 @@ export function StoreOffers({
   /** La produsele demonstrative magazinele nu au pagini reale, deci nu le legăm. */
   demo: boolean;
   variant: string | null;
-  /** Produsele (ID-uri) pe care le urmărește deja utilizatorul, ca să le marcăm. */
+  /** Produsele pe care le urmărește deja utilizatorul (`productKey`), ca să le marcăm. */
   following?: Set<string>;
   /** Urmărește produsul și în magazinele încă neurmărite. */
   onTrackAll?: (offers: StoreOffer[]) => void;
   trackingAll?: boolean;
 }) {
   const byName = offers.some((o) => o.match === "name");
-  const notFollowed = offers.filter((o) => o.productId && !o.tracked && !following.has(o.productId));
+  const notFollowed = offers.filter((o) => o.productId && !o.tracked && !follows(o, following) && !unpicked(o));
+  const mixed = offers.some((o) => !isNew(o));
   const sorted = sortOffers(offers);
   const own = offers.find((o) => o.tracked);
   const ownPrice = own && buyable(own) ? own.priceBani : null;
-  const cheapest = sorted[0] && buyable(sorted[0]) ? sorted[0] : null;
+  // Eticheta e doar pentru produse noi: un recondiționat e mai ieftin fiindcă e folosit.
+  const cheapest = sorted.find((o) => isNew(o) && buyable(o)) ?? null;
 
   return (
     <section
@@ -93,14 +114,15 @@ export function StoreOffers({
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-[15px] font-medium text-ink">{STORE_NAME[o.store]}</span>
-                      {(o.tracked || (o.productId && following.has(o.productId))) && (
+                      {(o.tracked || follows(o, following)) && (
                         <span className="inline-flex h-5 items-center rounded-md bg-surface-2 px-1.5 text-[12px] font-medium text-ink-2">
                           {o.tracked ? "pagina asta" : "urmărit"}
                         </span>
                       )}
+                      <ConditionBadge condition={o.condition} grade={o.grade} />
                       {best && (
                         <span className="inline-flex h-5 items-center rounded-md bg-down/15 px-1.5 text-[12px] font-medium text-down">
-                          cel mai mic preț
+                          {mixed ? "cel mai mic preț la nou" : "cel mai mic preț"}
                         </span>
                       )}
                     </span>
@@ -129,10 +151,15 @@ export function StoreOffers({
                         ? "—"
                         : o.priceBani != null
                           ? formatMoney(o.priceBani, o.currency)
-                          : o.inStock === false
-                            ? "fără stoc"
-                            : NO_DATA}
+                          : o.lastPriceBani != null
+                            ? formatMoney(o.lastPriceBani, o.currency)
+                            : o.inStock === false
+                              ? "fără stoc"
+                              : NO_DATA}
                     </span>
+                    {o.state !== "gone" && o.priceBani == null && o.lastPriceBani != null && (
+                      <span className="block text-[13px] text-ink-2">ultimul preț</span>
+                    )}
                     {diff != null && diff !== 0 && (
                       <span className={cn("block text-[13px] tabular-nums", diff < 0 ? "text-down" : "text-ink-2")}>
                         {diff < 0 ? `cu ${formatMoney(-diff, o.currency)} mai ieftin` : `cu ${formatMoney(diff, o.currency)} mai scump`}

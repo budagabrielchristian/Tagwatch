@@ -71,6 +71,27 @@
       "when": 1796946994521,
       "tag": "0009_drop_libris_istyle",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797088034837,
+      "tag": "0010_condition",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797088037225,
+      "tag": "0011_flip_grades",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797089376716,
+      "tag": "0012_sold_out_price",
+      "breakpoints": true
     }
   ]
 }

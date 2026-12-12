@@ -19,6 +19,7 @@ const base: Filters = {
   q: "",
   categories: [],
   brands: [],
+  conditions: [],
   stores: [],
   colors: [],
   sizes: [],

@@ -76,6 +76,8 @@ titlu și link, la fel ca la magazinele de mai sus.
 
 **Merg cu robotul și termenii nu interzic roboții** (candidați pentru parser; prețul e în JSON-LD, unde nu scrie altfel):
 
+- **Ozone, produse epuizate (citit pe 12 decembrie 2026):** pagina nu mai are JSON-LD; prețul rămâne în `product:price:amount`, iar stocul în `item_stock_status`.
+- **Flip (citit pe 12 decembrie 2026):** vinde fiecare dispozitiv recondiționat în mai multe stări (Bun, Foarte bun, Excelent, Ca nou), fiecare cu prețul ei. JSON-LD-ul dă doar starea pe care o deschide pagina, iar ea diferă de la un produs la altul. Toate stările sunt într-o singură citire, în `__NEXT_DATA__` (lista `shape`: `value`, `inStock`, `product.price`). `?shape=Foarte%20bun` alege o stare; robots.txt permite parametrul. `retailPrice` și `previousPrice` există, dar nu știm sigur ce înseamnă, deci nu le citim. Parserul: `packages/scraper/src/stores/flip.ts`.
 - Online: Dedeman (microdata `itemprop="price"`), Hornbach, IKEA, Bonami, iStyle, Technomani, Flip, Tefal
   (interzice roboții doar dacă încalcă robots.txt), Sport Vision, Springfarma, Animax, Anvelope Autobon, Libris, Okian,
   Freshful (prețul e în datele paginii; de verificat că e al produsului, nu al recomandărilor).

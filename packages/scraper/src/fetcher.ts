@@ -79,6 +79,8 @@ interface LaneState {
 
 interface HostState {
   nextAt: number;
+  /** Când a plecat cu adevărat ultima cerere. */
+  sentAt: number;
   blockedUntil: number;
   lanes: Record<Lane, LaneState>;
 }
@@ -153,6 +155,7 @@ export class PoliteFetcher {
     if (!s) {
       s = {
         nextAt: 0,
+        sentAt: -Infinity,
         blockedUntil: 0,
         lanes: { page: { busy: false, waiting: [] }, bulk: { busy: false, waiting: [] } },
       };
@@ -202,10 +205,15 @@ export class PoliteFetcher {
     state.nextAt = startAt + delay;
     const wait = startAt - this.o.now();
     if (wait > 0) await this.o.sleep(wait);
+    // Un server ocupat trezește cererile târziu: dacă precedenta a plecat mai târziu decât plănuise, o așteptăm și pe ea.
+    for (let left = state.sentAt + delay - this.o.now(); left > 0; left = state.sentAt + delay - this.o.now()) {
+      await this.o.sleep(left);
+    }
     if (state.blockedUntil > this.o.now()) {
       throw new BlockedError(host, "pauză după o blocare", state.blockedUntil);
     }
 
+    state.sentAt = this.o.now();
     try {
       return await this.o.fetch(url, {
         redirect: "manual",

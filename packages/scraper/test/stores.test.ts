@@ -214,3 +214,18 @@ describe("poza produsului (doar adresa)", () => {
     expect(productImage("<html></html>", page)).toBeNull();
   });
 });
+
+describe("Ozone: produs epuizat", () => {
+  const url = "https://www.ozone.ro/product/boxa-test/";
+  const page = (status: string) => `<meta property="og:title" content="Boxă&#x20;Test&#x20;2,&#x20;neagră" />
+<meta property="product:price:amount" content="759.05"/><meta property="product:price:currency" content="RON"/>
+<script>var dl4Objects = [{"ecommerce":{"items":[{"price":759.05,"item_stock_status":"${status}"}]}}];</script>`;
+
+  it("fără JSON-LD, ia prețul din meta, ca fără stoc", () => {
+    expect(ozone.parse(page("Out of stock"), url)).toMatchObject({ externalId: "boxa-test", title: "Boxă Test 2, neagră", priceBani: 75905, inStock: false });
+  });
+
+  it("dacă pagina nu spune că e epuizat, rămâne o eroare de citire", () => {
+    expect(() => ozone.parse(page("In stock"), url)).toThrow(/preț/);
+  });
+});

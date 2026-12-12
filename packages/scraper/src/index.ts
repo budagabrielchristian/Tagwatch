@@ -11,7 +11,8 @@ import { notino } from "./stores/notino.ts";
 import { ozone } from "./stores/ozone.ts";
 import { SIMPLE_ADAPTERS } from "./stores/simple.ts";
 import type { Priority } from "./fetcher.ts";
-import { jsonLdImage } from "./jsonld.ts";
+import { conditionOf } from "../../shared/src/condition.ts";
+import { jsonLdCondition, jsonLdImage } from "./jsonld.ts";
 import { metaContent } from "./stores/common.ts";
 import { ParseError, type ScrapedProduct, type StoreAdapter } from "./types.ts";
 
@@ -58,7 +59,14 @@ export async function scrapeProduct(
   if (page.status === 404 || page.status === 410) return { ok: false, reason: "gone", status: page.status };
   if (page.status >= 400) throw new ParseError(match.adapter.id, url, `răspuns ${page.status}`);
   const product = match.adapter.parse(page.html, url);
-  return { ok: true, product: { ...product, imageUrl: product.imageUrl ?? productImage(page.html, url) } };
+  return {
+    ok: true,
+    product: {
+      ...product,
+      imageUrl: product.imageUrl ?? productImage(page.html, url),
+      condition: conditionOf(product.store, product.title, jsonLdCondition(page.html)),
+    },
+  };
 }
 
 /**

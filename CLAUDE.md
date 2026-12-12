@@ -47,6 +47,9 @@ The plan lives in `PLAN.md`, the to-do list in `README.md` ("Ce a rămas de făc
   its code in `StoreCode`, a migration that adds it to users' store settings (see `0008_new_simple_stores.sql`), and
   a line in `docs/surse-scraping.md`. A store that needs more (crossed-out price, sizes, another format) gets its own
   parser in `packages/scraper/src/stores/` with fixtures in `test/`.
+- **Condition** (new, open box, refurbished, used) lives in `packages/shared/src/condition.ts`. Only new offers can be
+  called "cel mai mic preț". On Flip people track one grade (`externalId` `<id>:<grade>`, `?shape=` in the link); the
+  page without a grade can be opened but not tracked.
 - **Migrations:** edit `apps/api/src/db/schema.ts`, then run `npx drizzle-kit generate --name <name>` in `apps/api`.
   For data or SQL-only changes, use `--custom`. Migrations run at API start.
 - **The local database runs on the server's thread.** Long queries or CPU work block every request: batch, page,

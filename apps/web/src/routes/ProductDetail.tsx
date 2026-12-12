@@ -1,4 +1,4 @@
-import { STORE_DATA, type ProductDetail as Product, type StoreOffer, type WatchRule } from "@tagwatch/shared";
+import { hasGrades, needsGrade, STORE_DATA, type ProductDetail as Product, type StoreOffer, type WatchRule } from "@tagwatch/shared";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -14,6 +14,7 @@ import { useMe } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { toast } from "sonner";
 import {
+  productKey,
   useAddProduct,
   useProducts,
   useTrackOffers,
@@ -32,6 +33,7 @@ import { PriceChart } from "@/components/chart/PriceChart";
 import { DropChip, PriceDelta } from "@/components/PriceDelta";
 import { RangeToggle, type Range } from "@/components/RangeToggle";
 import { RefreshButton } from "@/components/RefreshButton";
+import { ConditionBadge } from "@/components/ConditionBadge";
 import { ProductPhoto } from "@/components/ProductPhoto";
 import { STORE_NAME } from "@/components/StoreChip";
 import { StrikePrice } from "@/components/StrikePrice";
@@ -100,8 +102,11 @@ function ProductView({ product: p }: { product: Product }) {
   const add = useAddProduct();
   // Deschis din căutare, fără să-l urmărești: pagina oferă „Urmărește” în locul verificării și ștergerii.
   const tracked = guest || p.tracked !== false;
-  const [sizing, setSizing] = useState(false);
-  const sized = (p.variants?.length ?? 0) > 1;
+  // Pagina Flip fără o stare aleasă: starea se alege aici, deci lista e deschisă din start.
+  const ungraded = needsGrade(p);
+  const graded = hasGrades(p.store);
+  const [sizing, setSizing] = useState(ungraded);
+  const sized = (p.variants?.length ?? 0) > (graded ? 0 : 1);
   const track = (url: string, variant?: string) =>
     add.mutate(
       { url, title: p.title, variant },
@@ -119,7 +124,7 @@ function ProductView({ product: p }: { product: Product }) {
   const upsert = useUpsertWatch();
   const { data: watches } = useWatches(!guest);
   const { data: mine } = useProducts(!guest);
-  const following = new Set((mine ?? []).map((x) => x.id));
+  const following = new Set((mine ?? []).map(productKey));
   const trackOffers = useTrackOffers();
   const { data: telegram } = useTelegram(!guest);
   const [range, setRange] = useState<Range>("90");
@@ -144,7 +149,7 @@ function ProductView({ product: p }: { product: Product }) {
   /** Urmărește modelul și la celelalte magazine (și pagina asta, dacă n-o urmărește), cu alerta de aici. */
   const trackAll = (others: StoreOffer[]) => {
     const own = p.offers.find((o) => o.tracked);
-    const list = !tracked && own ? [{ ...own, title: p.title }, ...others] : others;
+    const list = !tracked && own && !ungraded ? [{ ...own, title: p.title }, ...others] : others;
     const alert = existing ? { rule: existing.rule, minDropPct: existing.minDropPct } : null;
     trackOffers.mutate(
       { offers: list, alert },
@@ -201,7 +206,7 @@ function ProductView({ product: p }: { product: Product }) {
         <div className="flex min-w-0 flex-col gap-4">
           <p className="text-[13px] font-medium text-ink-2" aria-live="polite">
             {STORE_NAME[p.store]} ·{" "}
-            {p.variant && <>{p.variant} · </>}
+            {p.variant && !graded && <>{p.variant} · </>}
             {pending
               ? "se verifică acum"
               : gone
@@ -214,6 +219,7 @@ function ProductView({ product: p }: { product: Product }) {
           <h1 className="text-[clamp(1.75rem,3vw,2.5rem)] font-normal leading-[1.1] tracking-[-0.03em] text-ink">
             {p.title}
           </h1>
+          <ConditionBadge condition={p.condition} grade={graded ? p.variant : null} guide />
 
           <section aria-label="Prețul de acum" className="mt-2">
             {p.priceBani != null ? (
@@ -262,7 +268,14 @@ function ProductView({ product: p }: { product: Product }) {
                 </p>
               </div>
             ) : (
-              <p className="text-2xl font-semibold text-ink">Fără stoc</p>
+              <div>
+                <p className="text-2xl font-semibold text-ink">Fără stoc</p>
+                {p.lastPriceBani != null && (
+                  <p className="mt-1 text-[15px] text-ink-2">
+                    Ultimul preț: <span className="font-medium text-ink tabular-nums">{formatMoney(p.lastPriceBani, p.currency)}</span>
+                  </p>
+                )}
+              </div>
             )}
             {!gone && !pending && (
               <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-ink-2">
@@ -288,7 +301,7 @@ function ProductView({ product: p }: { product: Product }) {
                 href="#magazine"
                 className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg text-[15px] text-ink-2 transition-colors duration-150 hover:text-ink"
               >
-                {gone ? "Încă se vinde la" : "Mai ieftin la"}{" "}
+                {gone ? "Încă se vinde la" : p.priceBani == null ? "În stoc la" : "Mai ieftin la"}{" "}
                 <span className="font-medium text-down tabular-nums">
                   {STORE_NAME[cheaper.store]}: {formatMoney(cheaper.priceBani, cheaper.currency)}
                 </span>
@@ -311,10 +324,20 @@ function ProductView({ product: p }: { product: Product }) {
               <Button
                 variant="primary"
                 aria-expanded={sized ? sizing : undefined}
-                disabled={add.isPending}
+                disabled={add.isPending || (ungraded && !sized)}
                 onClick={() => (sized ? setSizing((v) => !v) : track(p.url))}
               >
-                {sized ? (sizing ? "Închide" : "Alege mărimea și urmărește") : "Urmărește"}
+                {sized
+                  ? sizing
+                    ? "Închide"
+                    : graded
+                      ? "Alege starea și urmărește"
+                      : "Alege mărimea și urmărește"
+                  : ungraded
+                    ? pending
+                      ? "Citim stările…"
+                      : "Stările apar după prima citire"
+                    : "Urmărește"}
               </Button>
             )}
             {!guest && tracked && !blocked && !gone && (
@@ -354,8 +377,9 @@ function ProductView({ product: p }: { product: Product }) {
               />
             )}
           </div>
-          {sizing && p.variants && (
-            <div role="group" aria-label="Mărimea pe care o urmărești" className="flex flex-wrap gap-2">
+          {sizing && !tracked && p.variants && (
+            <div role="group" aria-label={graded ? "Starea pe care o urmărești" : "Mărimea pe care o urmărești"} className="flex flex-wrap gap-2">
+              {graded && <p className="w-full text-[13px] text-ink-2">Alege starea pe care o urmărești. Fiecare are prețul și istoricul ei.</p>}
               {p.variants.map((v) => (
                 <button
                   key={v.url + v.label}
@@ -364,13 +388,14 @@ function ProductView({ product: p }: { product: Product }) {
                   onClick={() => track(v.url, v.label)}
                   className={cn(
                     "inline-flex h-11 min-w-11 items-center gap-1.5 rounded-lg border border-line px-3 text-[15px] transition-colors duration-150 hover:border-line-strong hover:bg-surface-2",
-                    v.inStock === false ? "text-ink-2 line-through decoration-ink-2/60" : "text-ink",
+                    v.inStock === false ? "text-ink-2" : "text-ink",
                   )}
                 >
-                  {v.label}
-                  {v.priceBani != null && v.inStock !== false && (
+                  <span className={cn(v.inStock === false && "line-through decoration-ink-2/60")}>{v.label}</span>
+                  {v.priceBani != null && (
                     <span className="text-[13px] text-ink-2 tabular-nums">{formatMoney(v.priceBani, p.currency)}</span>
                   )}
+                  {v.inStock === false && <span className="text-[13px] text-ink-2">fără stoc</span>}
                 </button>
               ))}
             </div>
@@ -415,11 +440,13 @@ function ProductView({ product: p }: { product: Product }) {
                 </IconButton>
               </div>
             </div>
-            {p.history.length < 2 ? (
+            {p.history.length < 2 || lastPrice == null ? (
               <p className="py-12 text-center text-sm text-ink-2">
                 {p.history.length === 0
                   ? "Nu există date: n-am citit încă niciun preț pentru produsul ăsta."
-                  : "Avem un singur preț până acum. Graficul apare după a doua verificare."}
+                  : lastPrice == null
+                    ? "De când îl verificăm, produsul n-a fost în stoc. Graficul pornește când revine."
+                    : "Avem un singur preț până acum. Graficul apare după a doua verificare."}
               </p>
             ) : (
               <AnimatePresence mode="wait" initial={false}>

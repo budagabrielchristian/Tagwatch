@@ -1,3 +1,4 @@
+import type { Condition } from "../../shared/src/condition.ts";
 import type { SimpleStoreCode } from "../../shared/src/simple-stores.ts";
 
 /** Magazinele pe care scraper-ul le știe deja. Lista e în docs/surse-scraping.md. */
@@ -24,6 +25,8 @@ export interface ScrapedProduct {
   currency: string;
   /** Prețul de vânzare, în bani. */
   priceBani: number;
+  /** Pagina a dat prețul altei variante, fiindcă a noastră nu se mai vinde: nu-l arătăm nici ca ultim preț. */
+  otherVariantPrice?: boolean;
   /** Prețul tăiat afișat de magazin, în bani; null când nu e afișat unul sau nu-l putem citi. */
   listPriceBani: number | null;
   /** null când pagina nu spune (ex. JYSK încarcă stocul separat, prin JavaScript). */
@@ -35,6 +38,8 @@ export interface ScrapedProduct {
   variants: ScrapedVariant[];
   /** Adresa pozei principale, pe serverul magazinului; null când pagina n-o dă. */
   imageUrl?: string | null;
+  /** Starea: nou, resigilat, recondiționat sau second-hand (`conditionOf`). */
+  condition?: Condition;
 }
 
 /** O variantă a produsului: o mărime, o culoare sau o cantitate, cu linkul, prețul și stocul ei. */

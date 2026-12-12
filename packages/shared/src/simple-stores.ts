@@ -4,9 +4,11 @@
  * Verificate pe 11 decembrie 2026: robots.txt permite paginile de produs, robotul nostru primește prețul în pagină,
  * iar termenii nu interzic roboții (detalii în docs/surse-scraping.md, „Verificare extinsă”).
  *
- * Fișierul nu importă nimic, ca să-l poată folosi și scraper-ul rulat direct cu `node`.
+ * Importă doar `condition.ts` (cu extensie), ca să-l poată folosi și scraper-ul rulat direct cu `node`.
  * Prețul tăiat nu-l citim încă la niciunul (`listPrice: false` în `STORE_DATA`).
  */
+
+import { gradeFromParam, hasGrades } from "./condition.ts";
 
 export interface SimpleStore {
   code: string;
@@ -216,5 +218,10 @@ export function matchSimpleStore(raw: string): { store: SimpleStore & { code: Si
   if (!store) return null;
   const m = url.pathname.replace(/\/+$/, "").match(store.path);
   if (!m) return null;
-  return { store, externalId: m[store.idGroup]!.toLowerCase(), canonicalUrl: store.canonical(m) };
+  const externalId = m[store.idGroup]!.toLowerCase();
+  const canonicalUrl = store.canonical(m);
+  // Flip: `?shape=Bun` alege starea dispozitivului, iar fiecare stare se urmărește separat, ca o mărime.
+  const grade = hasGrades(store.code) ? gradeFromParam(url.searchParams.get("shape")) : null;
+  if (grade) return { store, externalId: `${externalId}:${grade.id}`, canonicalUrl: `${canonicalUrl}?shape=${encodeURIComponent(grade.label)}` };
+  return { store, externalId, canonicalUrl };
 }

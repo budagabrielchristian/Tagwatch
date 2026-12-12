@@ -4,8 +4,11 @@ import {
   OpenProductInput,
   addDays,
   brandOf,
+  conditionOf,
+  hasGrades,
   kindOf,
   LIVE_STORES,
+  needsGrade,
   parseQuery,
   scoreTitle,
   parseProductUrl,
@@ -15,6 +18,7 @@ import {
   titleFromUrl,
   UpsertWatchInput,
   UserSettings,
+  type Condition,
   type ProductDetail,
   type ProductSummary,
   type SearchResult,
@@ -28,7 +32,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser, type AppDeps } from "../app.ts";
 import { catalogItems, products, userProducts, watches } from "../db/schema.ts";
-import { asSearchResult, detail, formatVariant, historyFor, ownOffer, summaries, type ProductRow } from "../products.ts";
+import { asSearchResult, conditionFor, detail, formatVariant, historyFor, ownOffer, summaries, type ProductRow } from "../products.ts";
 import { findSameModel } from "../matches.ts";
 import { newId } from "../security.ts";
 import { MINUTE, todayRo } from "../time.ts";
@@ -37,6 +41,19 @@ import { DEMO_USER_ID } from "./account.ts";
 /** Litere mici, fără diacritice (inclusiv ş/ţ cu sedilă). Aceeași transformare ca `translate` din căutare. */
 /** Tipul produsului pentru filtre; Okian vinde doar cărți („Nike Football Boots” e o carte). */
 const kindFor = (store: StoreCode, title: string) => (store === "okian" ? "Cărți" : kindOf(title));
+/** Un rezultat Flip cu o stare aleasă devine pagina dispozitivului, cu toate stările și prețul celei mai ieftine. */
+function asPage(r: SearchResult): SearchResult {
+  if (!hasGrades(r.store) || needsGrade(r)) return r;
+  const priced = (r.variants ?? []).filter((v) => v.priceBani != null);
+  const inStock = priced.filter((v) => v.inStock).map((v) => v.priceBani!);
+  return {
+    ...r,
+    externalId: r.externalId.split(":")[0]!,
+    url: r.url.split("?")[0]!,
+    priceBani: inStock.length ? Math.min(...inStock) : r.variants ? null : r.priceBani,
+    lastPriceBani: inStock.length ? null : priced.length ? Math.min(...priced.map((v) => v.priceBani!)) : r.lastPriceBani,
+  };
+}
 /** Câți candidați din catalog cântărim la o căutare (apoi îi ordonăm după potrivire). */
 const CANDIDATES = 2_000;
 /** Un text pus într-un `like`, cu `%`, `_` și `\\` luate ca litere. */
@@ -96,7 +113,7 @@ const offerKicks = new Map<string, number>();
  */
 async function withOffers(deps: AppDeps, d: ProductDetail, p: ProductRow, userId: string): Promise<ProductDetail> {
   // Mărimile (încălțăminte, haine) nu se potrivesc după nume; produsele demo n-au magazine reale.
-  if (p.demo || p.variant) return d;
+  if (p.demo || (p.variant && !hasGrades(p.store))) return d;
   const { db } = deps;
   const matches = await findSameModel(db, p);
   if (!matches.length) return d;
@@ -297,7 +314,16 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     const me = requireUser(req, reply);
     if (!me) return;
     const query = parseQuery(req.query.q ?? "");
-    if (!query.required.length) return [];
+    if (!query.required.length && !query.condition) return [];
+    const wanted = (c: Condition) =>
+      !query.condition || (query.condition === "open_box" ? c === "open_box" : c === "refurbished" || c === "used");
+    // Doar „resigilate”, fără alt cuvânt: n-avem după ce ordona numele, deci cele scurte întâi.
+    const rate = (title: string, c: Condition) => {
+      if (!wanted(c)) return 0;
+      const score = query.terms.length ? scoreTitle(title, query) : 50 - title.length / 40;
+      // Cele noi puțin mai sus, dacă n-a cerut anume altceva.
+      return score > 0 && c !== "new" && !query.condition ? Math.max(score - 2, 0.1) : score;
+    };
     const limit = req.query.all === "1" ? 200 : 8;
     const stores = UserSettings.safeParse(me.settings).data?.preferences.stores ?? [];
 
@@ -333,11 +359,23 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
         // Candidații cei mai scurți întâi (de obicei produsul, nu accesoriul lui); ordinea finală o dă scorul.
         .orderBy(sql`length(${catalogItems.title})`)
         .limit(CANDIDATES);
+    // Starea cerută nu se vede mereu în nume (Flip: tot ce vinde e recondiționat), deci o căutăm și după magazin.
+    const ofCondition =
+      query.condition === "open_box"
+        ? sql`${catalogItems.search} like '% resigilat%'`
+        : query.condition
+          ? or(
+              inArray(catalogItems.store, catalogStores.filter(hasGrades)),
+              sql`${catalogItems.search} like '% reconditionat%'`,
+              sql`${catalogItems.search} like '% refurbished%'`,
+              sql`${catalogItems.search} like '% second hand%'`,
+            )
+          : undefined;
     const kinds = query.terms.filter((t) => t.kind && !query.required.includes(t));
     const [fromCatalog, ofKind] = await Promise.all([
-      inCatalog(),
+      inCatalog(ofCondition),
       // Cu un cuvânt de tip („telefon samsung”): și numele care îl conțin, ca să nu se piardă printre ceilalți candidați.
-      kinds.length ? inCatalog(or(...kinds.flatMap((t) => t.alts.map(wordLike)))) : Promise.resolve([]),
+      kinds.length ? inCatalog(and(ofCondition, or(...kinds.flatMap((t) => t.alts.map(wordLike))))) : Promise.resolve([]),
     ]);
 
     const today = todayRo();
@@ -346,10 +384,12 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     const scored: Scored[] = [];
     const shown = new Set<string>();
     for (const p of tracked) {
-      const score = scoreTitle(p.title, query);
+      const score = rate(p.title, conditionFor(p));
       if (score <= 0) continue;
-      shown.add(`${p.store}:${p.externalId}`);
-      const r = asSearchResult(p, history.get(p.id)!.at(-1));
+      const r = asPage(asSearchResult(p, history.get(p.id)!));
+      // Mai multe stări ale aceluiași dispozitiv (Flip) sunt un singur rezultat.
+      if (shown.has(`${r.store}:${r.externalId}`)) continue;
+      shown.add(`${r.store}:${r.externalId}`);
       // Cu preț citit: puțin mai sus decât același nume din catalog.
       scored.push({ r: { ...r, category: r.category ?? kindFor(p.store, p.title), brand: brandOf(p.title), source: "tracked" }, score: score + 2 });
     }
@@ -360,7 +400,8 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
       const name = `${c.store}|${c.title.toLowerCase()}`;
       if (shown.has(key) || names.has(name)) continue;
       names.add(name);
-      const score = scoreTitle(c.title, query);
+      const condition = conditionOf(c.store, c.title);
+      const score = rate(c.title, condition);
       if (score <= 0) continue;
       shown.add(key);
       scored.push({
@@ -375,6 +416,7 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
           imageUrl: c.imageUrl,
           category: kindFor(c.store, c.title),
           brand: brandOf(c.title),
+          condition,
           color: null,
           listPriceBani: null,
           source: "catalog",
@@ -405,10 +447,12 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
             url: parsed.canonicalUrl,
             title: r.product.title,
             priceBani: r.product.inStock === false ? null : r.product.priceBani,
+            lastPriceBani: r.product.inStock === false && !r.product.otherVariantPrice ? r.product.priceBani : null,
             currency: parsed.store === "amazon" ? "EUR" : "RON",
             imageUrl: r.product.imageUrl ?? null,
+            condition: r.product.condition,
             variants:
-              r.product.variants.length > 1
+              r.product.variants.length > (hasGrades(parsed.store) ? 0 : 1)
                 ? r.product.variants.map((v) => ({ label: v.label, url: v.url ?? parsed.canonicalUrl, priceBani: v.priceBani, inStock: v.inStock }))
                 : undefined,
             category: null,
@@ -436,6 +480,10 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     }
     if (!adapterFor(parsed.canonicalUrl)) {
       return reply.code(422).send({ error: `Încă nu putem citi prețurile de la ${STORE_NAME[parsed.store]}. Încearcă alt magazin.` });
+    }
+    // Fiecare stare are prețul ei: urmărită fără stare, o schimbare de stoc ar arăta ca o reducere.
+    if (needsGrade(parsed)) {
+      return reply.code(422).send({ error: "Produsul se vinde în mai multe stări, fiecare cu prețul ei. Deschide-i pagina și alege starea." });
     }
 
     let [product] = await db

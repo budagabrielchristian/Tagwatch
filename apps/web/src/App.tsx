@@ -44,6 +44,7 @@ const router = createBrowserRouter([
           return { element: <RequireAuth><Profile /></RequireAuth> };
         },
       },
+      { path: "stare-produse", lazy: async () => ({ Component: (await import("@/routes/ConditionGuide")).ConditionGuide }) },
       { path: "conectare", element: <Login /> },
       { path: "cont-nou", element: <Register /> },
       { path: "resetare-parola", element: <ResetPassword /> },

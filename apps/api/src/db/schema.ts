@@ -1,4 +1,4 @@
-import type { ProductVariant, ScrapeState, StoreCode, UserSettings, WatchRule } from "@tagwatch/shared";
+import type { Condition, ProductVariant, ScrapeState, StoreCode, UserSettings, WatchRule } from "@tagwatch/shared";
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, real, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
@@ -57,6 +57,8 @@ export const products = pgTable(
     title: text("title").notNull(),
     currency: text("currency").$type<"RON" | "EUR">().notNull(),
     variant: text("variant"),
+    /** Nou, resigilat, recondiționat sau second-hand, din ultima citire; null = încă necitit, o deducem din nume. */
+    condition: text("condition").$type<Condition>(),
     /** Toate mărimile de la ultima citire, pentru alegerea mărimii. */
     variants: jsonb("variants").$type<ProductVariant[]>(),
     state: text("state").$type<ScrapeState>().notNull().default("queued"),
@@ -70,6 +72,11 @@ export const products = pgTable(
     misses: integer("misses").notNull().default(0),
     /** Un preț nou care diferă cu peste 60% de ultimul: îl salvăm doar dacă îl vedem din nou peste 15 minute. */
     suspectPriceBani: integer("suspect_price_bani"),
+    /**
+     * Prețul afișat de magazin cât produsul nu e în stoc (null când e în stoc). Îl ținem separat de istoric: nu se poate
+     * cumpăra la el, deci nu contează la verdict, la minime sau la alerte.
+     */
+    soldOutPriceBani: integer("sold_out_price_bani"),
     /** Adăugat de colectare (fără utilizator), ca să strângem istoric înainte de reduceri. */
     collect: boolean("collect").notNull().default(false),
     /** Vizibil și fără cont, în vitrina paginii principale. */

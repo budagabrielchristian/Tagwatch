@@ -1,5 +1,5 @@
 import { adapterFor, BlockedError, DisallowedError, PoliteFetcher, scrapeProduct, type Priority, type ScrapedProduct } from "@tagwatch/scraper";
-import { addDays, STORE_DATA, type ProductVariant } from "@tagwatch/shared";
+import { addDays, hasGrades, STORE_DATA, type ProductVariant } from "@tagwatch/shared";
 import { and, asc, desc, eq, exists, gte, isNotNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./db/index.ts";
 import { pricePoints, products, scrapeAttempts, userProducts } from "./db/schema.ts";
@@ -296,7 +296,10 @@ export class Worker {
       title: s.title || p.title,
       imageUrl: p.demo ? p.imageUrl : (s.imageUrl ?? p.imageUrl),
       variant: p.variant ?? formatVariant(s.variant),
-      variants: variants.length > 1 ? variants : null,
+      // La magazinele cu stări (Flip) contează și una singură: pagina fără stare nu se urmărește.
+      variants: variants.length > (hasGrades(p.store) ? 0 : 1) ? variants : null,
+      condition: s.condition ?? null,
+      soldOutPriceBani: !sold && !s.otherVariantPrice && s.priceBani > 0 ? s.priceBani : null,
       state: "done",
       failures: 0,
       misses: 0,

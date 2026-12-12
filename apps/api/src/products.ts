@@ -1,7 +1,11 @@
 import {
   addDays,
   computeVerdict,
+  conditionOf,
+  hasGrades,
+  needsGrade,
   STORE_DATA,
+  type Condition,
   type PricePoint,
   type ProductDetail,
   type ProductSummary,
@@ -55,6 +59,7 @@ export function summarize(p: ProductRow, points: PointRow[], watching: boolean, 
     priceBani,
     listPriceBani: isToday ? (last?.listPriceBani ?? null) : null,
     previousPriceBani: points.at(-2)?.priceBani ?? null,
+    lastPriceBani: lastPrice(p, history),
     inStock,
     min30Bani: prev30.length ? Math.min(...prev30) : null,
     spark: sparkline(history, today),
@@ -67,8 +72,19 @@ export function summarize(p: ProductRow, points: PointRow[], watching: boolean, 
     // Adresa pozei de pe serverul magazinului (n-o copiem); demo-urile au poze proprii.
     imageUrl: p.imageUrl,
     variant: p.variant,
+    condition: conditionFor(p),
   };
 }
+
+/** La produsele fără stoc: prețul afișat acum de magazin sau, dacă nu afișează unul, ultimul din istoric. */
+function lastPrice(p: ProductRow, history: PricePoint[]): number | null {
+  const last = history.at(-1);
+  if (!last || last.priceBani != null) return null;
+  return p.soldOutPriceBani ?? history.findLast((h) => h.priceBani != null)?.priceBani ?? null;
+}
+
+/** Starea citită din pagină sau, până la prima citire, cea dedusă din magazin și nume. */
+export const conditionFor = (p: Pick<ProductRow, "store" | "title" | "condition">): Condition => p.condition ?? conditionOf(p.store, p.title);
 
 /** Ultimele 30 de zile, câte un preț pe zi; zilele fără citire iau prețul zilei dinainte. */
 function sparkline(history: PricePoint[], today: string): (number | null)[] {
@@ -88,10 +104,17 @@ function sparkline(history: PricePoint[], today: string): (number | null)[] {
 
 /** Oferta magazinului urmărit. Ofertele altor magazine vin când potrivim produsele după codul de bare. */
 export function ownOffer(p: ProductRow, s: ProductSummary): StoreOffer {
+  // Pagina Flip fără o stare aleasă: prețul e al celei mai ieftine stări în stoc, deci și linkul, și eticheta.
+  const cheapest = needsGrade(p)
+    ? p.variants?.filter((v) => v.inStock && v.priceBani === s.priceBani)[0]
+    : undefined;
   return {
     store: p.store,
-    url: p.url,
+    condition: s.condition,
+    grade: hasGrades(p.store) ? (cheapest?.label ?? p.variant ?? undefined) : undefined,
+    url: cheapest?.url ?? p.url,
     priceBani: s.priceBani,
+    lastPriceBani: s.lastPriceBani,
     currency: p.currency,
     inStock: s.inStock,
     lastCheckedAt: s.lastCheckedAt,
@@ -132,19 +155,22 @@ export async function detail(db: Db, product: ProductRow, addedAt: Date, userId:
 }
 
 /** Un produs din bază, ca rezultat de căutare. */
-export function asSearchResult(p: ProductRow, last: PointRow | undefined): SearchResult {
+export function asSearchResult(p: ProductRow, history: PointRow[]): SearchResult {
+  const last = history.at(-1);
   return {
     store: p.store,
     externalId: p.externalId,
     url: p.url,
     title: p.title,
     priceBani: last?.priceBani ?? null,
+    lastPriceBani: lastPrice(p, history),
     currency: p.currency,
     imageUrl: p.imageUrl,
     variants: p.variants?.length ? p.variants : undefined,
     category: null,
     color: null,
     listPriceBani: last?.listPriceBani ?? null,
+    condition: conditionFor(p),
   };
 }
 
