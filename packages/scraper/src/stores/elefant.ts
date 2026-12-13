@@ -5,7 +5,7 @@ import { cleanTitle, finish, onHost, tryUrl } from "./common.ts";
 /**
  * elefant.ro: `/<nume>_<uuid>`, ex. `/joc-rummy-remy-medias_7ab346e8-…`. Pagina nu are JSON-LD:
  * citim datele de analytics ale paginii (`GTMproductDetail`) și verificăm cu prețul afișat.
- * Prețul tăiat nu l-am văzut încă pe o pagină reală, deci nu-l citim.
+ * La reduceri, prețul tăiat e în blocul `old-price`, lângă prețul de acum.
  */
 const UUID = /_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 
@@ -33,8 +33,10 @@ export const elefant: StoreAdapter = {
     }
 
     // Prețul afișat al produsului principal; datele de analytics sunt doar o rezervă.
-    const shown = html.match(/class="current-price"[^>]*>([^<]+)</)?.[1];
-    const priceBani = (shown ? parseRoPrice(shown.replace(/&nbsp;/g, " ")) : null) ?? parseDecimalPrice(gtm.price);
+    const shown = (name: string) => parseRoPrice(html.match(new RegExp(`data-testing-id="${name}"[^>]*>([^<]+)<`))?.[1] ?? "");
+    // Produsele altor vânzători au prețul doar în tabelul de oferte, fără marcajul `data-testing-id`.
+    const vendor = html.match(/class="current-price"[^>]*>([^<]+)</)?.[1];
+    const priceBani = shown("current-price") ?? parseRoPrice(vendor ?? "") ?? parseDecimalPrice(gtm.price);
     const title = typeof gtm.name === "string" ? cleanTitle(gtm.name) : "";
     if (priceBani === null) throw new ParseError("elefant", url, "pagina nu are preț");
     if (!title) throw new ParseError("elefant", url, "pagina nu are titlu");
@@ -56,7 +58,7 @@ export const elefant: StoreAdapter = {
       title,
       currency: "RON",
       priceBani,
-      listPriceBani: null,
+      listPriceBani: shown("old-price"),
       inStock,
       sku: id,
       variant: null,

@@ -1,7 +1,7 @@
 import { GRADES, gradeFromParam } from "../../../shared/src/condition.ts";
 import { parseDecimalPrice } from "../money.ts";
 import type { ScrapedProduct, ScrapedVariant } from "../types.ts";
-import { baseProduct, tryUrl } from "./common.ts";
+import { baseProduct, finish, tryUrl } from "./common.ts";
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -55,15 +55,21 @@ export function flipProduct(externalId: string, html: string, url: string): Scra
       inStock: typeof item["inStock"] === "boolean" ? item["inStock"] : null,
     };
   });
+  // `previousPrice` e prețul tăiat al stării (egal cu prețul când nu e redusă). `retailPrice` e prețul mediu al unui
+  // dispozitiv nou, nu un preț tăiat.
+  const listPrice = (label: string) => {
+    const product = items.find((i) => i["value"] === GRADES.find((g) => g.label === label)?.code)?.["product"];
+    return isObj(product) ? parseDecimalPrice(product["previousPrice"]) : null;
+  };
 
   const common = { ...base, title, variants, listPriceBani: null };
   if (wanted) {
     const v = variants.find((x) => x.label === wanted.label);
-    if (v?.priceBani) return { ...common, variant: wanted.label, priceBani: v.priceBani, inStock: v.inStock };
+    if (v?.priceBani) return finish({ ...common, variant: wanted.label, priceBani: v.priceBani, listPriceBani: listPrice(v.label), inStock: v.inStock });
     // Pagina a deschis altă stare decât cea cerută: prețul ei nu e al nostru, deci starea asta nu se vinde acum.
     const own = ending?.label === wanted.label;
     return { ...common, variant: wanted.label, inStock: own ? base.inStock : false, otherVariantPrice: !own };
   }
   const best = variants.filter((v) => v.priceBani && v.inStock).sort((a, b) => a.priceBani! - b.priceBani!)[0];
-  return { ...common, variant: null, ...(best ? { priceBani: best.priceBani!, inStock: true } : {}) };
+  return finish({ ...common, variant: null, ...(best ? { priceBani: best.priceBani!, listPriceBani: listPrice(best.label), inStock: true } : {}) });
 }

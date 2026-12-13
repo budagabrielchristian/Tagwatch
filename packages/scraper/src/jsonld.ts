@@ -64,6 +64,15 @@ function stockFrom(availability: unknown): boolean | null {
   return null;
 }
 
+/** Stocul unei oferte; `AggregateOffer` îl are uneori doar în ofertele dinăuntru (o ofertă pe mărime). */
+function offerStock(offer: Json): boolean | null {
+  const own = stockFrom(offer["availability"]);
+  if (own !== null) return own;
+  const inner = nodes(offer["offers"]).map((o) => stockFrom(o["availability"]));
+  if (inner.includes(true)) return true;
+  return inner.length && inner.every((s) => s === false) ? false : null;
+}
+
 function isOffer(o: Json): boolean {
   return hasType(o, "Offer") || hasType(o, "AggregateOffer") || (!o["@type"] && ("price" in o || "lowPrice" in o));
 }
@@ -91,7 +100,7 @@ export function jsonLdOffers(html: string): JsonLdOffer[] {
         url: str(offer["url"]),
         priceBani: parseDecimalPrice(offer["price"] ?? offer["lowPrice"]),
         currency: str(offer["priceCurrency"])?.toUpperCase() ?? null,
-        inStock: stockFrom(offer["availability"]),
+        inStock: offerStock(offer),
         offerName: str(offer["name"]),
         size: str(node["size"]),
         color: str(node["color"]),

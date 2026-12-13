@@ -5,7 +5,7 @@
  * iar termenii nu interzic roboții (detalii în docs/surse-scraping.md, „Verificare extinsă”).
  *
  * Importă doar `condition.ts` (cu extensie), ca să-l poată folosi și scraper-ul rulat direct cu `node`.
- * Prețul tăiat nu-l citim încă la niciunul (`listPrice: false` în `STORE_DATA`).
+ * Prețul tăiat și corecturile fiecărui magazin sunt în `packages/scraper/src/stores/simple-extras.ts`.
  */
 
 import { gradeFromParam, hasGrades } from "./condition.ts";
@@ -25,6 +25,8 @@ export interface SimpleStore {
   canonical: (m: RegExpMatchArray) => string;
   /** Pagina spune dacă produsul e în stoc. */
   stock: boolean;
+  /** Citim prețul tăiat. Nu la Tefal (afișează doar „PRP”, prețul recomandat) și nici unde nu l-am văzut în pagină. */
+  listPrice: boolean;
 }
 
 export const SIMPLE_STORES = [
@@ -38,6 +40,7 @@ export const SIMPLE_STORES = [
     idGroup: 2,
     canonical: (m) => `https://www.hornbach.ro/p/${m[1]}/${m[2]}/`,
     stock: false,
+    listPrice: false,
   },
   {
     code: "bonami",
@@ -49,6 +52,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://www.bonami.ro/p/${m[1]}`,
     stock: true,
+    listPrice: true,
   },
   {
     code: "okian",
@@ -59,7 +63,8 @@ export const SIMPLE_STORES = [
     path: /^\/([a-z0-9-]+-(\d{9}[\dx]|\d{13}))\.html$/i,
     idGroup: 2,
     canonical: (m) => `https://okian.ro/${m[1]}.html`,
-    stock: false,
+    stock: true,
+    listPrice: true,
   },
   {
     code: "flip",
@@ -71,6 +76,7 @@ export const SIMPLE_STORES = [
     idGroup: 3,
     canonical: (m) => `https://flip.ro/magazin/${m[1]}/${m[2]}/${m[3]}/`,
     stock: true,
+    listPrice: true,
   },
   {
     code: "technomani",
@@ -82,6 +88,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://technomani.ro/product/${m[1]}/`,
     stock: true,
+    listPrice: true,
   },
   {
     code: "tefal",
@@ -93,6 +100,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://www.tefal.ro/${m[1]}`,
     stock: true,
+    listPrice: false,
   },
   {
     code: "springfarma",
@@ -104,6 +112,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://www.springfarma.com/${m[1]}.html`,
     stock: true,
+    listPrice: true,
   },
   {
     code: "animax",
@@ -115,6 +124,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://animax.ro/products/${m[1]}`,
     stock: true,
+    listPrice: true,
   },
   {
     code: "autobon",
@@ -126,6 +136,7 @@ export const SIMPLE_STORES = [
     idGroup: 3,
     canonical: (m) => `https://www.anvelope-autobon.ro/${m[1]}/${m[2]}/${m[3]}/`,
     stock: true,
+    listPrice: false,
   },
   {
     code: "hamza",
@@ -137,6 +148,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://hamza.ro/products/${m[1]}`,
     stock: true,
+    listPrice: true,
   },
   {
     code: "teilor",
@@ -148,6 +160,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://www.teilor.ro/product/${m[1]}`,
     stock: true,
+    listPrice: true,
   },
   {
     code: "daar",
@@ -159,6 +172,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://daar.ro/product/${m[1]}`,
     stock: true,
+    listPrice: true,
   },
   {
     code: "lensa",
@@ -171,6 +185,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://lensa.ro/${m[1]}/`,
     stock: true,
+    listPrice: true,
   },
   {
     code: "mac",
@@ -182,6 +197,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://www.maccosmetics.ro/product/${m[1]}`,
     stock: true,
+    listPrice: true,
   },
   {
     code: "obsentum",
@@ -193,6 +209,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://obsentum.com/ro/product/${m[1]}/${m[2]}/`,
     stock: true,
+    listPrice: true,
   },
 ] as const satisfies readonly SimpleStore[];
 

@@ -86,7 +86,7 @@ scrape_attempts(product_id, store, outcome, duration_ms, error, at)   -- păstra
 
 - **Prețurile în bani (int), nu float.**
 - **Un preț pe zi**, nu fiecare observație. Detectorul lucrează pe zile, iar `scrape_attempts` păstrează jurnalul tehnic.
-- **`list_price`** e prețul tăiat afișat de magazin, cât îl publică magazinul (`STORE_DATA` spune unde lipsește: Elefant, epantofi, JYSK). Lipsa apare în interfață ca „Nu există date”, nu ca „fără reducere”.
+- **`list_price`** e prețul tăiat afișat de magazin, cât îl publică magazinul (`STORE_DATA` spune unde lipsește: Hornbach, Tefal, Autobon). Lipsa apare în interfață ca „Nu există date”, nu ca „fără reducere”.
 - **Mărimi:** un produs cu mărimi se urmărește **pe mărimea aleasă**, nu pe cea mai ieftină. Utilizatorul o alege la adăugare, iar prețul, stocul și alertele sunt ale ei. Preferințele de mărimi stau în profil.
 - **Pozele magazinelor doar prin link, nu copiate** (decizie din 10 decembrie 2026): păstrăm adresa pozei, iar browserul o cere de la magazin, fără referrer. Dacă un magazin obiectează, îi arătăm numele în loc de poză. Fără descrieri. Pozele din vitrina demo sunt fotografii libere, cu credite.
 - **Încă lipsesc:** `alerts_sent` (deduplicarea alertelor) și `discount_verdicts`/`price_daily` (verdictele se calculează acum la cerere, din `price_points`).
@@ -172,7 +172,7 @@ function computeVerdict(history: PricePoint[], today: string): Verdict | null {
 }
 ```
 
-Zilele fără stoc nu se numără ca date. Magazinele care nu publică prețul tăiat (Elefant, epantofi, JYSK) nu pot avea verdict: pagina spune asta explicit.
+Zilele fără stoc nu se numără ca date. Magazinele la care nu citim prețul tăiat (Hornbach, Tefal, Autobon) nu pot avea verdict: pagina spune asta explicit.
 
 **Exemplu:** un produs costă 2.000 lei din august, crește la 2.500 pe 20 octombrie, iar de Black Friday apare „−20%” la 2.000. Verdictul e `UMFLATA`: anunțat −20%, real 0%.
 
@@ -213,7 +213,7 @@ Ce urmează, în ordine. Fiecare fază e utilă singură; ordinea vine din ce ne
 | Faza | Ce livrezi | De ce acum |
 |---|---|---|
 | 1 | **Găzduire și colectare:** VPS cu Docker (API + Postgres), HTTPS, `SECURE_COOKIES=1`, `DEMO_ACCOUNT=0`, backup zilnic; serverul pornit non-stop, cu 50–100 de produse urmărite pe magazin | Verdictul are nevoie de 30–90 de zile de istoric, iar fiecare zi fără server e istoric pierdut. Postgres scoate și ultimele încetiniri (PGlite rulează în firul serverului). Reducerile de ianuarie trebuie prinse. |
-| 2 | **Prețul tăiat la magazinele „simple”:** citit din JSON-LD (`priceSpecification` cu `StrikethroughPrice`/`ListPrice`) sau din pagină, magazin cu magazin | Fără preț tăiat nu există verdict, iar la cele 15 magazine noi nu-l citim deloc. E diferența dintre „urmărim prețul” și „spunem dacă reducerea e reală”. |
+| 2 | ~~**Prețul tăiat la magazinele „simple”**~~ Gata (12 decembrie 2026), împreună cu Elefant, epantofi și JYSK; lipsește la Hornbach, Tefal și Autobon (detalii în `docs/surse-scraping.md`) | Fără preț tăiat nu există verdict. |
 | 3 | **Trimiterea alertelor:** evaluarea regulilor după fiecare citire, ore de liniște, fără dubluri; email (Resend sau Brevo) și Telegram | Alertele sunt motivul pentru care cineva își face cont; acum se salvează, dar nu pleacă. |
 | 4 | **Ținerea magazinelor în viață:** verificare zilnică a 3 produse cunoscute pe magazin, alertă către noi la o schimbare de pagină, HTML-ul eșecurilor păstrat, pagina de health în frontend | Cu 25 de magazine, unul se strică aproape sigur în fiecare lună; fără canary aflăm de la utilizatori. |
 | 5 | **Mai multe magazine, după efort:** (a) sitemap-uri `.gz`: Reserved, Sinsay, Cropp, House, Mohito, Vivre, Mega Image, Lidl; (b) pagina românească a rețelelor: IKEA, Deichmann, Motivi, Parfois, Rituals; (c) parsere proprii: Freshful, Sport Vision, Profihairshop; (d) termenii citiți de mână: Intimissimi, KIKO, Meli Melo, Dormeo, BSB | (a) e o singură schimbare pentru 8 magazine. Fiecare magazin intră doar după regulile din `docs/surse-scraping.md`. |

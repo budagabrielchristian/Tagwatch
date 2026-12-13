@@ -1,9 +1,11 @@
 import type { StoreAdapter } from "../types.ts";
-import { baseProduct, onHost, tryUrl } from "./common.ts";
+import { parseRoPrice } from "../money.ts";
+import { baseProduct, finish, onHost, tryUrl } from "./common.ts";
 
 /**
  * jysk.ro: `/<camera>/<categorie>/<nume-produs>`, fără cod în link; ID-ul e ultima parte a linkului.
  * O pagină e un `ProductGroup` cu o variantă pe mărime; alegem varianta din link.
+ * Prețul tăiat e „A fost” (`beforeprice`), lângă prețul redus; îl luăm doar dacă prețul redus e cel citit.
  * Stocul se încarcă separat prin JavaScript, deci `inStock` rămâne null.
  */
 export const jysk: StoreAdapter = {
@@ -22,6 +24,9 @@ export const jysk: StoreAdapter = {
 
   parse(html, url) {
     // O pagină de categorie trece de `productId`, dar nu are ofertă: `baseProduct` aruncă ParseError.
-    return baseProduct("jysk", this.productId(url) ?? "", html, url);
+    const product = baseProduct("jysk", this.productId(url) ?? "", html, url);
+    const shown = (name: string) =>
+      parseRoPrice((html.match(new RegExp(`class="[^"]*\\b${name}\\b[^"]*"[^>]*>([\\s\\S]{0,200}?)</span>`))?.[1] ?? "").replace(/\/\s*\S+\s*$/, ""));
+    return finish({ ...product, listPriceBani: shown("discountprice") === product.priceBani ? shown("beforeprice") : null });
   },
 };

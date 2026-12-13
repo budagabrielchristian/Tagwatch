@@ -185,7 +185,7 @@ const BRANDS = new Set(
   lego hasbro mattel playmobil bosch makita dewalt stanley karcher dyson rowenta tefal braun gorenje whirlpool
   beko arctic electrolux delonghi krups nespresso philips garmin fitbit amazfit casio fossil guess tommy hilfiger
   levis zara calvin klein michael kors swarovski pandora ikea nintendo playstation xbox canon nikon fujifilm gopro
-  dji instax thule samsonite`.split(/\s+/).filter(Boolean),
+  dji instax thule samsonite insta360 str8`.split(/\s+/).filter(Boolean),
 );
 
 const BRAND_NAMES: Record<string, string> = { hp: "HP", lg: "LG", jbl: "JBL", msi: "MSI", tcl: "TCL", dji: "DJI" };
@@ -285,65 +285,108 @@ export function scoreTitle(title: string, q: ParsedQuery): number {
 
 // ——— Același produs la alte magazine ———
 
-/** Variantele unui model, care fac din el alt produs: „S25” ≠ „S25 Ultra” ≠ „S25 FE”. */
-const VARIANTS = new Set(["ultra", "plus", "pro", "max", "fe", "edge", "mini", "lite", "air", "neo", "slim", "se"]);
+/** Variantele unui model, care fac din el alt produs: „S25” ≠ „S25 Ultra” ≠ „S25 FE”, „EOS R6” ≠ „EOS R6 Mark II”; nici pachetul nu e produsul singur. */
+const VARIANTS = new Set(["ultra", "plus", "pro", "max", "fe", "edge", "mini", "lite", "air", "neo", "slim", "se", "ii", "iii", "iv", "pachet", "bundle"]);
+/** La cartușe și tonere, culoarea e alt produs („EXV28 yellow” ≠ „EXV28 magenta”); la telefoane, nu. */
+const INKS = new Set(["yellow", "magenta", "cyan"]);
 /** Cuvinte care nu deosebesc modelele (rețea, SIM, culori scurtate). */
 const NOISE = /^(5g|4g|lte|ds|dual|sim|nfc|wifi|esim|telefon|mobil|smartphone|de|cu|si|pentru|ca|nou)$/;
+/** După aceste cuvinte, un număr scurt numește modelul: „iPhone 16”, „Redmi Note 13”, „Watch 6”. */
+const NUMBERED_LINE = /^(galaxy|iphone|redmi|poco|pixel|xperia|nothing|note|reno|nord|mate|moto|fold|flip|watch|series|ipad)$/;
+/** Mărci care își numesc telefoanele doar cu un număr: „Xiaomi 14T”, „OnePlus 13”. */
+const NUMBERED_BRAND = /^(xiaomi|oneplus|honor)$/;
+/** Unități scrise separat de număr: „100 ml”, „0.02 ct”. */
+const UNIT = /^(ml|cl|l|litri|g|gr|kg|mg|mcg|iu|ui|cm|mm|m|ct|k|kt|w|kw|v|ah|mah|hz|inch|buc|bucati|piese|capsule|tablete|tb|gb)$/;
+/** O măsură lipită, nu un model: „100ml”, „02ct”, „18v”, „88t”, „200x220”, „65r15”, „2in1”. */
+const MEASURE = /^(\d+[a-z]{1,3}|\d+x\d+(x\d+)?[a-z]{0,2}|\d{2,3}z?r\d{2}c?|\d+in\d+)$/;
+/** Cantitățile care fac din același nume alt produs (parfum de 50 ml sau de 100 ml, anvelopă pe 15 sau pe 16). */
+const AMOUNT = /^(\d+)(ml|g|gr|kg)$/;
+const TYRE = /^\d{2,3}z?r\d{2}c?$/;
 
 export interface ModelKey {
   brand: string | null;
-  /** Cuvintele cu cifre care numesc modelul („s25”, „16”, „wh1000xm5”), fără memorie și rețea. */
+  /** Cuvintele cu cifre care numesc modelul („s25”, „16”, „wh1000xm5”), fără memorie, rețea, măsuri și cantități. */
   model: string[];
   variants: string[];
   /** Memoria, în GB, când o scrie numele. */
   storageGb: number | null;
+  /** Cantitatea sau mărimea anvelopei, când o scrie numele. */
+  amounts: string[];
   kind: string | null;
+  /** Cuvintele fără cifre, pentru modelele cu nume scurt („m6”), care nu ajung singure. */
+  text: string[];
 }
 
 export function modelKey(title: string): ModelKey {
   const w = words(title).filter((x) => !NOISE.test(x));
+  const kind = kindOf(title);
   let storageGb: number | null = null;
   const model: string[] = [];
+  const amounts: string[] = [];
   for (let i = 0; i < w.length; i++) {
     const x = w[i]!;
-    const gb = x.match(/^(\d+)(gb|tb)$/) ?? (w[i + 1] === "gb" || w[i + 1] === "tb" ? [x, x, w[i + 1]] : null);
+    const next = w[i + 1] ?? "";
+    const gb = x.match(/^(\d+)(gb|tb)$/) ?? (next === "gb" || next === "tb" ? [x, x, next] : null);
     if (gb && /^\d+$/.test(gb[1]!)) {
       const n = Number(gb[1]) * (gb[2] === "tb" ? 1024 : 1);
       // Memoria internă e cea mai mare cifră în GB (RAM-ul e mai mic).
       if (n >= 32) storageGb = Math.max(storageGb ?? 0, n);
       continue;
     }
-    if (/^(64|128|256|512)$/.test(x) || x === "1tb") {
-      storageGb = Math.max(storageGb ?? 0, x === "1tb" ? 1024 : Number(x));
+    const amount = (/^\d+$/.test(x) ? x + next : x).match(AMOUNT);
+    if (amount) amounts.push(amount[1]! + amount[2]!.replace("gr", "g"));
+    if (TYRE.test(x)) amounts.push(`${/^\d{3}$/.test(w[i - 1] ?? "") ? w[i - 1] : ""}/${x}`);
+    if (amount || TYRE.test(x)) continue;
+    if (/^(64|128|256|512)$/.test(x) && !UNIT.test(next)) {
+      storageGb = Math.max(storageGb ?? 0, Number(x));
       continue;
     }
-    if (/^(gb|tb)$/.test(x)) continue;
-    // Cifre de 1–2 caractere singure (RAM „12”, diagonala „69”) nu numesc modelul, decât imediat după linie („iPhone 16”).
-    if (/^\d{1,2}$/.test(x) && !(i > 0 && PHONE_LINE.test(w[i - 1]!))) continue;
-    if (/\d/.test(x)) model.push(x);
+    if (!/\d/.test(x) || BRANDS.has(x)) continue;
+    const prev = w[i - 1] ?? "";
+    const numbered = NUMBERED_LINE.test(prev) || (kind === "Telefoane" && NUMBERED_BRAND.test(prev));
+    if (numbered && /^\d{1,2}[a-z]?$/.test(x)) model.push(x);
+    // Un număr simplu e mărime, cantitate sau an („500”, „2025”); doar cele lungi sunt coduri („LEGO 75192”).
+    else if (/^\d+$/.test(x) ? x.length >= 5 && !UNIT.test(next) : !MEASURE.test(x)) model.push(x);
   }
+  const all = words(title);
   return {
-    brand: words(title).find((x) => BRANDS.has(x)) ?? null,
-    model,
-    variants: w.filter((x) => VARIANTS.has(x)).sort(),
+    brand: all.find((x) => BRANDS.has(x)) ?? null,
+    model: [...new Set(model)],
+    variants: [...new Set(w.filter((x) => VARIANTS.has(x) || (kind !== "Telefoane" && INKS.has(x))))].sort(),
     storageGb,
-    kind: kindOf(title),
+    amounts,
+    kind,
+    text: [...new Set(all.filter((x) => x.length > 2 && !/\d/.test(x) && !NOISE.test(x)))],
   };
 }
 
+/** Un cod destul de lung ca să fie doar al unui produs: „wh1000xm5”, „bx500”, nu „m6” sau „d3”. */
+const isCode = (m: string) => m.length >= 5 && /[a-z]/.test(m) && (m.match(/\d/g)?.length ?? 0) >= 3;
+
 /**
  * Cât de sigur e că două nume sunt același model (0 = nu sunt). Cere aceeași marcă (când amândouă o au),
- * aceleași cuvinte de model și variante, aceeași memorie (când amândouă o scriu) și același tip.
+ * aceleași cuvinte de model și variante, aceeași memorie și cantitate (când amândouă le scriu) și același tip.
+ * Un model scurt („s7” e și aspirator, și lentilă) cere în plus marca și tipul, sau restul numelui asemănător.
  */
 export function sameModelScore(a: ModelKey, b: ModelKey): number {
   if (!a.model.length || !b.model.length) return 0;
   if (a.brand && b.brand && a.brand !== b.brand) return 0;
   if (a.variants.join() !== b.variants.join()) return 0;
   if ((a.kind === "Accesorii") !== (b.kind === "Accesorii")) return 0;
+  if (a.kind && b.kind && a.kind !== b.kind) return 0;
   if (a.storageGb && b.storageGb && a.storageGb !== b.storageGb) return 0;
+  if (a.amounts.length && b.amounts.length && !a.amounts.some((x) => b.amounts.includes(x))) return 0;
   // Modelul primului (cel deschis) trebuie să apară întreg în al doilea.
   const bm = new Set(b.model);
   if (!a.model.every((m) => bm.has(m))) return 0;
+  if (!a.model.some(isCode)) {
+    if (!a.brand || a.brand !== b.brand) return 0;
+    const shared = a.text.filter((x) => b.text.includes(x)).length;
+    const alike = shared / Math.max(1, Math.min(a.text.length, b.text.length));
+    // Fără tip recunoscut, sau la accesorii („încărcător” și „folie” au același tip), hotărăsc celelalte cuvinte.
+    const sameKind = a.kind && a.kind === b.kind && a.kind !== "Accesorii";
+    if (!sameKind && (shared < 2 || alike < 0.6)) return 0;
+  }
   let score = 10;
   if (a.brand && a.brand === b.brand) score += 3;
   if (a.storageGb && a.storageGb === b.storageGb) score += 3;

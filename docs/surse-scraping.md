@@ -12,7 +12,7 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 - Un User-Agent clar (`TagwatchBot/1.0 (+https://<site>/bot)`), o cerere la câteva secunde per magazin, cache.
 - La 429, 403 sau o pagină de verificare (captcha) ne oprim pe acel magazin și reîncercăm peste 30 de minute (sau după `Retry-After`, dacă e mai lung). Nu ocolim blocarea. În aplicație produsul arată „magazinul nu răspunde, reîncercăm la HH:MM”.
 - Un produs scos de pe site (404/410) e marcat „Nu se mai vinde”; istoricul rămâne.
-- Ce nu publică magazinul (stocul la JYSK, prețul tăiat la Elefant, epantofi, JYSK) apare în aplicație ca „Nu există date”.
+- Ce nu publică magazinul (stocul la JYSK și Hornbach, prețul tăiat la Hornbach, Tefal și Autobon) apare în aplicație ca „Nu există date”.
 - Fără ocolirea CAPTCHA-urilor sau a blocărilor.
 - Păstrăm doar preț, stoc, titlu, link și **adresa** pozei principale. Fără descrieri, recenzii sau logo-uri.
 - Pozele nu le copiem: browserul le cere direct de la magazin (`<img>` spre serverul lui, fără referrer), deci rămân
@@ -123,12 +123,36 @@ Sizeer, 4F, Diverta (dol.ro), D&P Perfumum, New Balance, The North Face.
 | Carrefour | JSON-LD | da | da |
 | About You | mărimea din link (`?vid=`); fără ea, „de la” (cea mai ieftină mărime în stoc) | da („Preț original”), când e al mărimii urmărite | al mărimii; fără ea, da dacă măcar o mărime e în stoc |
 | Notino | prețul afișat al variantei din link (nu cel cu cod promoțional) | doar când e tăiat pe pagină | da |
-| epantofi | „de la” (linkul nu alege mărimea) | nu (stă doar în datele minificate ale aplicației) | da dacă măcar o mărime e în stoc; fiecare mărime are stocul ei în `variants` |
-| Elefant | prețul afișat (pagina nu are JSON-LD) | nu încă (n-am văzut o pagină redusă) | după butonul „Adaugă în coș” |
-| JYSK | varianta din link | nu | nu (se încarcă prin JavaScript) |
+| epantofi | „de la” (linkul nu alege mărimea) | „Prețul inițial”, din blocul de preț al produsului | da dacă măcar o mărime e în stoc; fiecare mărime are stocul ei în `variants` |
+| Elefant | prețul afișat (pagina nu are JSON-LD) | blocul `old-price` | după butonul „Adaugă în coș” |
+| JYSK | varianta din link | „A fost” (`beforeprice`) | nu (se încarcă prin JavaScript) |
 | Ozone | JSON-LD | „PRP” (prețul recomandat), din blocul de preț al produsului | da |
 | f64 | JSON-LD (`AggregateOffer`) | `ListPrice` din datele aplicației (VTEX), când e mai mare decât prețul | da (oferta interioară din JSON-LD) |
 | Mobexpert | JSON-LD (Shopify) | `compare_at_price` din datele produsului | da |
+
+Magazinele „simple” (preț, titlu și stoc din JSON-LD; restul în `packages/scraper/src/stores/simple-extras.ts`), verificate
+pe pagini reale pe 12 decembrie 2026:
+
+| Magazin | Preț tăiat | Ce mai corectăm |
+|---|---|---|
+| Teilor | prețul afișat tăiat | **la reduceri, JSON-LD-ul dă prețul vechi** (4.990 în loc de 2.994 lei); luăm prețul afișat |
+| DAAR | din procentul `discount` (aceeași platformă ca Teilor); n-am văzut încă un produs redus | la fel ca Teilor |
+| Bonami | „Preț standard” (`retailPrice`) | |
+| Okian | `pold` | stocul din JSON-LD; cărțile aduse la comandă (4–6 săptămâni) apar fără stoc cunoscut |
+| Flip | `previousPrice` al stării („prețul anterior”); `retailPrice` e prețul unui dispozitiv nou, nu-l folosim | |
+| Technomani | prețul din `<del>` | titlul din `<h1>`; stocul din pagină (JSON-LD dă „BackOrder” la produse în stoc); la variante, cea mai ieftină în stoc |
+| Springfarma | „Pret vechi” (după ei, cel mai mic preț din ultimele 30 de zile) | |
+| Animax, Hamza | `compare_at_price` (Shopify); la Hamza n-am văzut încă un produs redus | |
+| Lensa | prețul din `<del>`, în blocul de preț | |
+| MAC | `product_was_price`; n-am văzut încă un produs redus | „BackOrder” e epuizat dacă nu se poate pune în coș |
+| Obsentum | `originalPrice`; n-am văzut încă un produs redus | |
+| Tefal | nu: afișează doar „PRP”, prețul recomandat, aproape la orice produs | |
+| Hornbach | nu: n-am găsit un produs redus | stocul e al magazinului ales, deci nu-l luăm |
+| Autobon | nu: n-am găsit un preț vechi în pagină | titlul întreg (marcă și sezon) din datele de analytics |
+
+- **ePantofi nu are sitemap** (robots.txt nu declară unul, `/sitemap.xml` dă 404), deci nu apare în catalog; produsele se adaugă cu linkul.
+- **Notino** ne dă acum o pagină de verificare: nu o ocolim, deci prețurile lui nu se citesc până nu ne lasă.
+- **Mobexpert:** când prima variantă are prețul 0, luăm cea mai ieftină variantă cu preț.
 
 Un preț 0 (Ozone și Mobexpert îl pun la unele produse epuizate) nu se salvează: e tratat ca „pagina nu are preț”.
 

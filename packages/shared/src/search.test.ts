@@ -93,4 +93,25 @@ describe("același model la alte magazine", () => {
     expect(sameModelScore(s25, modelKey("Clear case samsung s25"))).toBe(0);
     expect(sameModelScore(modelKey("Apple iPhone 16 128GB"), modelKey("Apple iPhone 16 Pro 128GB"))).toBe(0);
   });
+  const same = (a: string, b: string) => sameModelScore(modelKey(a), modelKey(b)) > 0;
+  it("caratele, cantitățile și mărimile nu sunt modele", () => {
+    expect(same("Lant cu pandantiv din aur alb cu diamante de 0.02ct", "Inel deschis din aur alb cu diamante de 02ct 232572 wh")).toBe(false);
+    expect(same("Defy parfum 100 ml", "Versace parfum eros 100 ml")).toBe(false);
+    expect(same("Crema sudocrem 125 gr", "Frigider cu congelator mpm 125 cz 11 e 117 l argintiu")).toBe(false);
+    expect(same("Canapea bej 150 cm ria actona", "Chanel parfum bleu de chanel 150 ml")).toBe(false);
+    expect(same("Anvelopa iarna debica frigo 2 205 55r16 91t", "Anvelopa iarna michelin alpin 7 205 55r16 91t")).toBe(false);
+    expect(same("Anvelopa iarna sumitomo wt200 225 55r17 101v", "Anvelopa iarna sumitomo wt200 205 55r16 91h")).toBe(false);
+  });
+  it("un model scurt nu ajunge fără marcă și tip", () => {
+    expect(same("Aspirator vertical mova s7", "Set lentile pentru smartphone levenhuk lens s7")).toBe(false);
+    expect(same("Canon eos m6 body", "Canon eos m6 mark ii body")).toBe(false);
+    expect(same("Toner canon exv28 yellow", "Toner canon exv28 magenta")).toBe(false);
+    expect(same("Casti sony mdr zx110 roz", "Casti over head sony mdr zx110 pink")).toBe(true);
+    expect(same("Tigaie tefal unlimited g2550672 28 cm", "Pachet PROMO Tigaie Tefal Unlimited G2550672 & Cuțit K2213244")).toBe(false);
+  });
+  it("un cod de produs ajunge, chiar cu alt nume", () => {
+    expect(same("Tigaie tefal g2550672 28 cm negru", "Tigaie cu inductie unlimited tefal g2550672 aluminiu inox 28cm")).toBe(true);
+    expect(same("Ssd crucial bx500 1tb sata iii 2 5", "Ssd crucial bx500 1tb sata iii 25 inch")).toBe(true);
+    expect(same("Telefon Xiaomi 14T 256GB", "Xiaomi 14t 12gb 256gb black")).toBe(true);
+  });
 });

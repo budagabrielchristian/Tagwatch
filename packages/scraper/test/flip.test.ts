@@ -34,6 +34,12 @@ describe("Flip: stările unui dispozitiv", () => {
     expect(read(page("Ca nou", 2699.99, ALL), `${URL_}?shape=Bun`)).toMatchObject({ priceBani: 244999, inStock: false });
   });
 
+  it("prețul tăiat e al stării citite", () => {
+    const html = page("Ca nou", 2699.99, ALL).replace('"price":2649.99', '"price":2649.99,"previousPrice":2749.99,"retailPrice":4000');
+    expect(read(html, `${URL_}?shape=Excelent`)).toMatchObject({ priceBani: 264999, listPriceBani: 274999 });
+    expect(read(html, URL_)).toMatchObject({ priceBani: 254999, listPriceBani: null });
+  });
+
   it("o stare care nu mai apare e fără stoc, nu ia prețul alteia", () => {
     expect(read(page("Ca nou", 2699.99, [["CA_NOU", 2699.99, true]]), `${URL_}?shape=Bun`)).toMatchObject({ variant: "Bun", inStock: false });
   });

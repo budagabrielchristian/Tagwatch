@@ -56,7 +56,8 @@ export function offerForUrl(offers: JsonLdOffer[], url: string): JsonLdOffer | u
 
 /** Pentru o pagină cu mărimi la același preț: cea mai ieftină variantă în stoc, altfel cea mai ieftină. */
 export function cheapestOffer(offers: JsonLdOffer[]): JsonLdOffer | undefined {
-  const priced = offers.filter((o) => o.priceBani !== null);
+  // O variantă cu prețul 0 nu se vinde.
+  const priced = offers.filter((o) => o.priceBani);
   const pool = priced.some((o) => o.inStock) ? priced.filter((o) => o.inStock) : priced;
   const best = [...pool].sort((a, b) => a.priceBani! - b.priceBani!)[0];
   if (!best) return offers[0];

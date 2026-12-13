@@ -56,17 +56,17 @@ export const STORE_DATA: Record<StoreCode, { listPrice: boolean; stock: boolean 
   amazon: { listPrice: true, stock: true },
   forit: { listPrice: true, stock: true },
   carrefour: { listPrice: true, stock: true },
-  elefant: { listPrice: false, stock: true },
+  elefant: { listPrice: true, stock: true },
   notino: { listPrice: true, stock: true },
   aboutyou: { listPrice: true, stock: true },
-  epantofi: { listPrice: false, stock: true },
-  jysk: { listPrice: false, stock: false },
+  epantofi: { listPrice: true, stock: true },
+  jysk: { listPrice: true, stock: false },
   // Ozone afișează „PRP” (prețul recomandat) ca preț tăiat.
   ozone: { listPrice: true, stock: true },
   f64: { listPrice: true, stock: true },
   mobexpert: { listPrice: true, stock: true },
-  // Magazinele simple: prețul tăiat nu-l citim încă; stocul doar unde pagina îl spune.
-  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, { listPrice: false, stock: s.stock }])) as Record<SimpleStoreCode, { listPrice: boolean; stock: boolean }>),
+  // Magazinele simple: prețul tăiat și stocul doar unde pagina le spune.
+  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, { listPrice: s.listPrice, stock: s.stock }])) as Record<SimpleStoreCode, { listPrice: boolean; stock: boolean }>),
 };
 
 const Bani = z.number().int().nonnegative();

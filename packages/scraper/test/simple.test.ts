@@ -27,9 +27,9 @@ describe("adaptoarele magazinelor simple", () => {
   });
 
   it("unde pagina nu spune stocul, nu-l ghicim", () => {
-    const url = "https://okian.ro/lampa-de-birou-9780593428689.html";
+    const url = "https://www.hornbach.ro/p/lampa-de-birou/8286905/";
     const p = adapterFor(url)!.adapter.parse(IN_STOCK, url);
-    expect([p.store, p.priceBani, p.inStock]).toEqual(["okian", 14990, null]);
+    expect([p.store, p.priceBani, p.inStock]).toEqual(["hornbach", 14990, null]);
   });
 
   it("fără preț dă eroare de citire, nu un preț greșit", () => {
