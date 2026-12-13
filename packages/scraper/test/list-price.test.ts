@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { adapterFor } from "../src/index.ts";
+import { epantofi } from "../src/stores/epantofi.ts";
 
 /** Pagini scrise de mână, cu marcajul fiecărui magazin (nu sunt copiate de pe site-uri). */
 const page = (price: number | string, body: string, name = "Produs test", availability = "InStock") => `<html><head>
 <script type="application/ld+json">{"@type":"Product","name":"${name}","offers":{"@type":"Offer","price":"${price}","priceCurrency":"RON","availability":"https://schema.org/${availability}"}}</script>
 </head><body>${body}</body></html>`;
-const read = (url: string, html: string) => adapterFor(url)!.adapter.parse(html, url);
+// epantofi nu mai e în `STORES` (termenii cer acord), dar parserul rămâne și îl testăm direct.
+const read = (url: string, html: string) => (epantofi.productId(url) ? epantofi : adapterFor(url)!.adapter).parse(html, url);
 
 const URLS = {
   teilor: "https://www.teilor.ro/product/inel-test-213035-wh",

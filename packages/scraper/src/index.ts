@@ -1,7 +1,6 @@
 import { PoliteFetcher } from "./fetcher.ts";
 import { carrefour } from "./stores/carrefour.ts";
 import { elefant } from "./stores/elefant.ts";
-import { epantofi } from "./stores/epantofi.ts";
 import { forit } from "./stores/forit.ts";
 import { itgalaxy } from "./stores/itgalaxy.ts";
 import { jysk } from "./stores/jysk.ts";
