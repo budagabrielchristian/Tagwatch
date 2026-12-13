@@ -39,7 +39,7 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 | Sportisimo | nimic relevant interzis | pagina de termeni e scurtă, nicio clauză găsită |
 | Answear | nimic relevant interzis | nicio clauză găsită |
 | About You | `/search` interzis; `/p/` permis | nicio clauză găsită |
-| epantofi (Modivo) | căutare și filtre interzise | roboții sunt interziși doar pentru plasarea comenzilor |
+| epantofi (Modivo) | căutare și filtre interzise | **recitit pe 13 decembrie 2026: cere acord** (vezi secțiunea 2); roboții sunt interziși doar pentru plasarea comenzilor, dar licența conținutului e doar pentru uz personal |
 | Dr. Max | nimic relevant interzis | nicio clauză găsită; site-ul are Cloudflare (dacă cere verificare, ne oprim) |
 | JYSK | nimic relevant interzis | nicio clauză găsită |
 | f64 (foto-video) | produse permise; căutare, coș, cont interzise | nicio clauză despre roboți, copiere sau proprietate intelectuală |
@@ -53,7 +53,7 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 
 Termenii permit, dar unele magazine blochează tehnic roboții. Nu trecem de blocări; pentru ele cerem acces (allowlist), fără comision.
 
-- Merg live cu scraper-ul: Forit, Elefant, Carrefour, epantofi, JYSK.
+- Merg live cu scraper-ul: Forit, Elefant, Carrefour, epantofi (de scos: termenii cer acord, vezi secțiunea 2), JYSK.
 - Merg live și au parser (10 decembrie 2026): Ozone, f64, Mobexpert (23 din 24 de produse citite la test; un set de haine Ozone
   cu mărimi nu are preț în date și dă eroare, nu un preț greșit). Hornbach răspunde și are JSON-LD, dar îi lipsește verificarea termenilor.
 - Instabile: Notino (a răspuns normal, apoi cu verificare anti-bot; scraper-ul se oprește singur).
@@ -121,6 +121,20 @@ Sizeer, 4F, Diverta (dol.ro), D&P Perfumum, New Balance, The North Face.
   Office Shoes, Tezyo, Ecco, Sabrini, Samsonite, Beautik, Nespresso, Gant, Aldo, Crocs, Gerovital, Bath & Body Works,
   Samsung, zooplus, Auchan (produsul încercat a dat 404).
 - Temu, Shein, AliExpress: n-am găsit automat termenii; sunt platforme cu vânzători terți.
+
+### Verificare 13 decembrie 2026, a doua rundă (Top 100 eCommerce și nișe)
+
+Sursa listei: clasamentul Top 100 eCommerce România de la Mixtazure (ecomm.mixtazure.com, ediția din noiembrie 2026, după traficul organic estimat), plus nișe: edituri, mobilă, farmacii, ceasuri, biciclete, vinuri. Pentru fiecare magazin nou: robots.txt, sitemap și o pagină de produs cerută cu `TagwatchBot` (≥5 s între cereri), apoi termenii citiți de mână. Termenii care se încarcă doar din JavaScript (Crocs, Penti, Modivo, Bookzone, epantofi) i-am citit în browser. Am folosit aceeași regulă ca până acum: o clauză care spune doar că site-ul e proprietatea lor nu oprește un magazin; una care cere acord pentru folosirea conținutului sau a informațiilor, da.
+
+- **Trec, candidați pentru `simple-stores.ts`:** GymBeam (termenii sunt doar de vânzare; JSON-LD de produs, dar prețul nu e în `price`, de aflat unde stă), Beautymania (termeni doar de vânzare: livrare, retur, garanție; JSON-LD cu preț).
+- **Termenii trec, dar n-am găsit încă o pagină de produs** (sitemap lipsă sau în alt format): Tommy Hilfiger (doar mențiunea de proprietate, fără interdicție), Office Shoes, Crocs, BebeBliss (pagina încercată a dat prea multe redirecționări), Splendor (termenii spun că prețurile sunt ale magazinelor fizice; de văzut dacă vinde online).
+- **Termenii cer acord:** trecuți în secțiunea 2.
+- **Ne blochează** (pagină anti-bot): Jumbo, XXXLutz, mömax, Mirjan24, SportGuru, Megaplaza, Arabesque, Lemet.
+- **robots.txt interzice tot pentru roboții obișnuiți:** Zalando, Badabum, Casa Rusu, Farmacia Dona, Pharmashop, Merkury Market, Elmiplant, Proteinemania, Grupul Editorial Art.
+- **Fără produs sau preț în pagină:** KIKO și BSB (site-ul românesc nu răspunde), Mobila Dalin, Farmec, Gerovital, Bath & Body Works, Il Passo, Pegas (nu răspunde).
+- **Termenii nu se găsesc** (doar din JavaScript sau lipsă din subsol): CCC, Hervis (acum Sports Direct), Born2Be, Gant, Nespresso, bonprix, Ecco.
+- **Alte note:** Aldo și Tezyo sunt ale grupului Otter (ne blochează); Mediadot e CEL (robots.txt interzice); autodoc.ro e un service auto din Cluj, nu magazinul AUTODOC; Buzz Sneakers e din grupul Sport Vision (cere acord); Skroutz e o platformă de comparare, nu un magazin.
+- **epantofi, recitit:** regulamentul (`/b/regulament`, cap. XII „Licențe”) permite folosirea conținutului „exclusiv în scopuri personale”, iar pentru alte scopuri cere „acordul prealabil, expres… în scris”. Conținutul include explicit „informații despre Produse”. Același text are Modivo (aceeași firmă). Deci epantofi trece la secțiunea 2, deși îl citim acum.
 
 ### Ce citim de la fiecare
 
@@ -203,6 +217,21 @@ mărimea prin link; până atunci, prețul de acolo e „de la”.
 | Mega Image | reproducerea, chiar parțială, și chiar linkurile spre site cer acord scris |
 | LPP (Reserved, Sinsay, Cropp, House, Mohito) | interzic folosirea oricărui element al site-ului în alt scop decât o comandă sau informarea despre produse |
 | Trendyol | Termenii de utilizare (pct. 4.2) interzic explicit scraping-ul, roboții, crawlerele și data mining-ul fără acordul prealabil scris; robots.txt permite paginile de produs, dar termenii au prioritate |
+| epantofi | regulamentul (cap. XII): conținutul, inclusiv informațiile despre produse, doar în scop personal; altfel acord scris prealabil (recitit pe 13 decembrie 2026; îl citim încă, de scos) |
+| Modivo | același regulament ca epantofi (aceeași firmă) |
+| Secom, Nichiduța, Elvila, Litera, Nemira, Meli Melo, DyFashion, Vinimondo, Watchshop, Samsonite | folosirea fără acordul lor a oricărui element al site-ului (texte, imagini, date) se pedepsește |
+| Kalenda, Dasha, Humanitas, Curtea Veche, Polirom, Bookzone | copierea sau folosirea conținutului doar cu acord scris prealabil |
+| Marelbo, Mobila Laguna, Auchan, Esteto, Nissa, Bricolaj.ro, Catena | interzic folosirea conținutului în alt context decât cel original |
+| AnveloShop | copierea informațiilor interzisă fără permisiune scrisă; site-ul nu poate fi reprodus |
+| vidaXL | reproducerea și chiar linkurile directe (deeplink) spre pagini cer acord scris |
+| Sezamo | interzic copierea conținutului „prin orice mijloace automate” fără acord scris |
+| Ducfarm | interzic extragerea de informații în scop comercial fără acord |
+| Librarie.net | interzic accesul cu programe de download automat fără permisiune |
+| Kondela | preluarea conținutului doar cu acord scris (roboții sunt permiși în ritm uman, ca la Mobexpert) |
+| Vellea Home | materialele doar pentru nevoi personale; folosirea lor în alte site-uri e interzisă |
+| Dormeo, Penti | materialele site-ului se folosesc doar cu acordul lor prealabil |
+| Colin's, Beautik, Sabrini, Editura Trei | reproducerea sau folosirea conținutului doar cu permisiune |
+| Petmart | informațiile primite de la vânzător nu pot fi făcute publice |
 
 Singura cale: un acord scris de acces la date (sau allowlist pentru `TagwatchBot`), fără comision și fără linkuri de afiliat. Feed-urile de afiliere sunt excluse.
 
