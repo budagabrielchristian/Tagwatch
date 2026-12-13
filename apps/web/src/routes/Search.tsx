@@ -165,7 +165,7 @@ export function Search() {
 
   if (f.q.trim().length < 2) {
     return (
-      <div className="rounded-[20px] bg-surface-2 px-6 py-16 text-center">
+      <div className="rounded-lg bg-surface-2 px-6 py-16 text-center">
         <h1 className="text-xl font-medium text-ink">Caută un produs</h1>
         <p className="mt-2 text-ink-2">Scrie cel puțin două litere în câmpul de căutare de sus.</p>
       </div>
@@ -190,7 +190,7 @@ export function Search() {
           <h1 className="text-[clamp(1.5rem,2.6vw,2rem)] font-normal leading-tight tracking-[-0.03em] text-ink">
             Rezultate pentru „{f.q.trim()}”
           </h1>
-          <p className="mt-1 text-[15px] text-ink-2" aria-live="polite">
+          <p className="mt-1 text-body text-ink-2" aria-live="polite">
             {isPending ? "Căutăm…" : `${shown.length} din ${all.length} produse`}
           </p>
         </div>
@@ -200,12 +200,12 @@ export function Search() {
             onClick={() => setFiltersOpen((o) => !o)}
             aria-expanded={filtersOpen}
             aria-controls="filtre-mobil"
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong px-4 text-[15px] text-ink transition-colors duration-150 hover:bg-surface-2 lg:hidden"
+            className="inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong px-4 text-body text-ink transition-colors duration-150 hover:bg-surface-2 lg:hidden"
           >
             <SlidersHorizontal size={16} aria-hidden="true" />
             Filtre{activeCount ? ` (${activeCount})` : ""}
           </button>
-          <label className="flex items-center gap-2 text-[15px] text-ink-2">
+          <label className="flex items-center gap-2 text-body text-ink-2">
             <span className="hidden sm:inline">Ordonează</span>
             <select
               value={f.sort}
@@ -232,7 +232,7 @@ export function Search() {
             exit={{ height: 0, opacity: 0, transition: { duration: dur.fast } }}
             className="overflow-hidden lg:hidden"
           >
-            <div className="rounded-[20px] border border-line bg-surface p-5">{panel}</div>
+            <div className="rounded-lg border border-line bg-surface p-5">{panel}</div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -244,15 +244,15 @@ export function Search() {
 
         <section aria-label="Rezultate" className="min-w-0">
           {isError ? (
-            <p className="rounded-[20px] bg-surface-2 p-8 text-center text-up">Căutarea n-a mers. Încearcă din nou.</p>
+            <p className="rounded-lg bg-surface-2 p-8 text-center text-up">Căutarea n-a mers. Încearcă din nou.</p>
           ) : isPending ? (
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 6 }, (_, i) => (
-                <li key={i} className="h-80 animate-pulse rounded-[20px] border border-line bg-surface" />
+                <li key={i} className="h-80 animate-pulse rounded-lg border border-line bg-surface" />
               ))}
             </ul>
           ) : shown.length === 0 ? (
-            <div className="rounded-[20px] bg-surface-2 px-6 py-14 text-center">
+            <div className="rounded-lg bg-surface-2 px-6 py-14 text-center">
               <p className="text-lg text-ink">
                 {all.length ? "Niciun produs nu trece de filtrele alese." : `Niciun produs găsit pentru „${f.q.trim()}”.`}
               </p>
@@ -260,7 +260,7 @@ export function Search() {
                 <button
                   type="button"
                   onClick={() => update({ cat: null, marca: null, stare: null, magazin: null, culoare: null, marime: null, min: null, max: null, reduse: null, "cu-pret": null })}
-                  className="mt-4 inline-flex h-11 items-center rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
+                  className="mt-4 inline-flex h-11 items-center rounded-lg bg-accent px-4 text-body font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
                 >
                   Șterge filtrele
                 </button>
@@ -368,7 +368,7 @@ function FilterPanel({
             <button
               type="button"
               onClick={() => setShowBrands((v) => !v)}
-              className="w-fit text-[14px] text-link underline-offset-4 hover:underline"
+              className="w-fit text-sm text-link underline-offset-4 hover:underline"
             >
               {showBrands ? "Mai puține" : `Toate cele ${brands.length}`}
             </button>
@@ -384,7 +384,7 @@ function FilterPanel({
               aria-pressed={usingMine}
               onClick={() => update({ marime: usingMine ? null : mySizes })}
               className={cn(
-                "mb-1 inline-flex h-11 w-fit items-center gap-2 rounded-xl border px-3 text-[14px] transition-[background-color,border-color,translate] duration-150 pointer-fine:hover:-translate-y-px",
+                "mb-1 inline-flex h-11 w-fit items-center gap-2 rounded-xl border px-3 text-sm transition-[background-color,border-color,translate] duration-150 pointer-fine:hover:-translate-y-px",
                 usingMine ? "border-link/60 bg-accent/15 text-ink" : "border-line-strong text-ink-2 hover:text-ink",
               )}
             >
@@ -394,7 +394,7 @@ function FilterPanel({
           )}
           {kinds.map((kind) => (
             <div key={kind} role="group" aria-label={`Mărime, ${SIZE_OPTIONS[kind].name.toLowerCase()}`}>
-              <p className="mb-1.5 text-[13px] text-ink-2">{SIZE_OPTIONS[kind].name}</p>
+              <p className="mb-1.5 text-meta text-ink-2">{SIZE_OPTIONS[kind].name}</p>
               <div className="flex flex-wrap gap-1.5">
                 {sizesIn(kind).map((s) => {
                   const value = `${kind}:${s}`;
@@ -406,7 +406,7 @@ function FilterPanel({
                       aria-pressed={on}
                       onClick={() => toggle("marime", value)}
                       className={cn(
-                        "inline-flex h-11 min-w-11 items-center justify-center rounded-xl border px-2.5 text-[14px] tabular-nums transition-[background-color,border-color,color,translate] duration-150 pointer-fine:hover:-translate-y-px",
+                        "inline-flex h-11 min-w-11 items-center justify-center rounded-xl border px-2.5 text-sm tabular-nums transition-[background-color,border-color,color,translate] duration-150 pointer-fine:hover:-translate-y-px",
                         on ? "border-link/60 bg-accent/15 font-medium text-ink" : "border-line-strong text-ink-2 hover:text-ink",
                       )}
                     >
@@ -417,7 +417,7 @@ function FilterPanel({
               </div>
             </div>
           ))}
-          <p className="text-[13px] text-ink-2">Arătăm produsele care au mărima aleasă și nu e epuizată.</p>
+          <p className="text-meta text-ink-2">Arătăm produsele care au mărima aleasă și nu e epuizată.</p>
         </Group>
       )}
 
@@ -451,7 +451,7 @@ function FilterPanel({
                   aria-pressed={on}
                   onClick={() => toggle("culoare", c)}
                   className={cn(
-                    "inline-flex h-11 items-center gap-1.5 rounded-full border px-3 text-[14px] transition-[background-color,border-color,color,translate] duration-150 pointer-fine:hover:-translate-y-px",
+                    "inline-flex h-11 items-center gap-1.5 rounded-full border px-3 text-sm transition-[background-color,border-color,color,translate] duration-150 pointer-fine:hover:-translate-y-px",
                     on ? "border-link/60 bg-accent/15 text-ink" : "border-line-strong text-ink-2 hover:text-ink",
                   )}
                 >
@@ -470,7 +470,7 @@ function FilterPanel({
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <fieldset className="flex flex-col gap-1.5">
-      <legend className="mb-2 text-[15px] font-medium text-ink">{title}</legend>
+      <legend className="mb-2 text-body font-medium text-ink">{title}</legend>
       {children}
     </fieldset>
   );
@@ -478,10 +478,10 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 function CheckRow({ label, count, checked, onChange }: { label: string; count: number; checked: boolean; onChange: () => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 text-[15px] text-ink/85 transition-colors duration-150 hover:bg-surface-2">
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 text-body text-ink/85 transition-colors duration-150 hover:bg-surface-2">
       <input type="checkbox" checked={checked} onChange={onChange} className="h-4 w-4 accent-[var(--c-accent)]" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="text-[13px] tabular-nums text-ink-2">{count}</span>
+      <span className="text-meta tabular-nums text-ink-2">{count}</span>
     </label>
   );
 }
@@ -490,8 +490,8 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint: strin
   return (
     <div className="flex items-start justify-between gap-3">
       <div>
-        <p className="text-[15px] font-medium text-ink">{label}</p>
-        <p className="mt-0.5 text-[13px] text-ink-2">{hint}</p>
+        <p className="text-body font-medium text-ink">{label}</p>
+        <p className="mt-0.5 text-meta text-ink-2">{hint}</p>
       </div>
       <Switch label={label} checked={checked} onCheckedChange={onChange} />
     </div>
@@ -508,7 +508,7 @@ function PriceRange({ min, max, onChange }: { min: number | null; max: number | 
     if (a !== min || b !== max) onChange(a, b);
   };
   const field = (value: string, set: (v: string) => void, label: string) => (
-    <label className="flex flex-1 flex-col gap-1 text-[13px] text-ink-2">
+    <label className="flex flex-1 flex-col gap-1 text-meta text-ink-2">
       {label}
       <input
         inputMode="numeric"
@@ -582,7 +582,7 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
 
   return (
     <li className="flex flex-col">
-      <article className="group flex flex-1 flex-col rounded-[20px] border border-line bg-surface p-2 transition-[translate,border-color] duration-200 pointer-fine:hover:-translate-y-0.5 pointer-fine:hover:border-line-strong">
+      <article className="group flex flex-1 flex-col rounded-lg border border-line bg-surface p-2 transition-[translate,border-color] duration-200 pointer-fine:hover:-translate-y-0.5 pointer-fine:hover:border-line-strong">
         <div
           className={cn("aspect-[4/3] cursor-pointer overflow-hidden rounded-xl bg-surface-2", openProduct.isPending && "animate-pulse")}
           onClick={view}
@@ -600,7 +600,7 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
           />
         </div>
         <div className="flex flex-1 flex-col px-2 pb-2 pt-3">
-          <p className="text-[13px] font-medium text-ink-2">
+          <p className="text-meta font-medium text-ink-2">
             {STORE_NAME[r.store]}
             {r.category && <> · {r.category}</>}
             {r.color && <> · {r.color}</>}
@@ -619,29 +619,29 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
 
           <div className="mt-3 flex flex-wrap items-baseline gap-x-2">
             {price != null ? (
-              <span className="text-[22px] font-medium leading-7 tracking-[-0.02em] text-ink tabular-nums">
+              <span className="text-figure font-medium leading-7 tracking-[-0.02em] text-ink tabular-nums">
                 {matching.length === 0 && variants.some((v) => v.priceBani !== r.priceBani) ? "de la " : ""}
                 {formatMoney(price, r.currency)}
               </span>
             ) : r.lastPriceBani != null ? (
               <>
-                <span className="text-[22px] font-medium leading-7 tracking-[-0.02em] text-ink-2 tabular-nums">
+                <span className="text-figure font-medium leading-7 tracking-[-0.02em] text-ink-2 tabular-nums">
                   {formatMoney(r.lastPriceBani, r.currency)}
                 </span>
-                <span className="text-[13px] text-ink-2">fără stoc · ultimul preț</span>
+                <span className="text-meta text-ink-2">fără stoc · ultimul preț</span>
               </>
             ) : (
               <span className="text-base text-ink-2">{r.source === "catalog" ? needsGrade(r) ? "Prețul depinde de stare" : "Prețul îl citim când îl urmărești" : "Nu există date"}</span>
             )}
             {discount != null && matching.length === 0 && (
               <>
-                <span className="text-[15px] text-ink-2 line-through tabular-nums">{formatMoney(r.listPriceBani!, r.currency)}</span>
-                <span className="text-[13px] font-medium text-down tabular-nums">{formatPct(-discount, { signed: true })}</span>
+                <span className="text-body text-ink-2 line-through tabular-nums">{formatMoney(r.listPriceBani!, r.currency)}</span>
+                <span className="text-meta font-medium text-down tabular-nums">{formatPct(-discount, { signed: true })}</span>
               </>
             )}
           </div>
 
-          <p className="mt-1 text-[13px] text-ink-2">
+          <p className="mt-1 text-meta text-ink-2">
             {direct
               ? `${kind ? `Mărimea ${direct.label}` : direct.label}: ${direct.inStock === null ? "stoc: nu există date" : "în stoc"}`
               : variants.length
@@ -654,7 +654,7 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
             {openId ? (
               <Link
                 to={`/p/${openId}`}
-                className="inline-flex h-11 items-center gap-1.5 rounded-lg px-3 text-[15px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+                className="inline-flex h-11 items-center gap-1.5 rounded-lg px-3 text-body font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
               >
                 <Check size={16} aria-hidden="true" />
                 Urmărit · deschide
@@ -670,7 +670,7 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
                   else if (needsGrade(r)) view();
                   else track({ url: r.url, title: r.title, imageUrl: r.imageUrl });
                 }}
-                className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
+                className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-line-strong bg-surface-2 px-4 text-body font-medium text-ink transition-[background-color,border-color,scale] duration-150 hover:border-ink/40 hover:bg-line active:scale-[0.97]"
               >
                 {direct
                   ? `Urmărește ${kind ? `mărimea ${direct.label}` : direct.label}`

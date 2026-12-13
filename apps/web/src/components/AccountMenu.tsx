@@ -9,7 +9,7 @@ import type { User } from "@tagwatch/shared";
 import { spring } from "@/motion/tokens";
 
 const item =
-  "flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-[15px] text-ink transition-colors duration-150 hover:bg-white/[0.06]";
+  "flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-body text-ink transition-colors duration-150 hover:bg-white/[0.06]";
 
 /** Avatarul din antet: deschide profilul și ieșirea din cont. */
 export function AccountMenu({ user }: { user: User }) {
@@ -22,7 +22,7 @@ export function AccountMenu({ user }: { user: User }) {
         aria-label={`Contul tău, ${user.name}`}
         className="group flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[linear-gradient(140deg,#2f5bf5,#1e8fd6)] text-[13px] font-medium tracking-wide text-white ring-1 ring-white/15 transition-[box-shadow,scale] duration-150 group-hover:ring-white/40 group-active:scale-95">
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[linear-gradient(140deg,#2f5bf5,#1e8fd6)] text-meta font-medium text-white ring-1 ring-white/15 transition-[box-shadow,scale] duration-150 group-hover:ring-white/40 group-active:scale-95">
           {initials(user.name)}
         </span>
       </Popover.Trigger>
@@ -37,7 +37,7 @@ export function AccountMenu({ user }: { user: User }) {
                 className="z-50 w-64 origin-top-right rounded-xl border border-line bg-surface p-1.5 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.8)]"
               >
                 <div className="px-3 pb-2.5 pt-2">
-                  <p className="truncate text-[15px] font-medium text-ink">{user.name}</p>
+                  <p className="truncate text-body font-medium text-ink">{user.name}</p>
                   <p className="truncate text-sm text-ink-2">{user.email}</p>
                 </div>
                 <div className="my-1 h-px bg-line" />
@@ -52,7 +52,10 @@ export function AccountMenu({ user }: { user: User }) {
                     setOpen(false);
                     // Întâi plecăm de pe paginile contului, ca să nu ne trimită la conectare.
                     navigate("/");
-                    logout.mutate(undefined, { onSettled: () => toast("Ai ieșit din cont.") });
+                    logout.mutate(undefined, {
+                      onSuccess: () => toast("Ai ieșit din cont."),
+                      onError: (e) => toast.error(`Nu te-am putut scoate din cont: ${e.message}`),
+                    });
                   }}
                 >
                   <LogOut size={17} aria-hidden="true" className="text-ink-2" />

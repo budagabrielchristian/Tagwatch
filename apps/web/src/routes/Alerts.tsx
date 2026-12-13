@@ -69,11 +69,11 @@ export function Alerts() {
         </h2>
 
         {isLoading && (
-          <div className="h-16 animate-pulse rounded-[20px] bg-surface-2" />
+          <div className="h-16 animate-pulse rounded-lg bg-surface-2" />
         )}
 
         {watches && watches.length === 0 && (
-          <p className="rounded-[20px] bg-surface-2 px-4 py-12 text-center text-base text-ink/80">
+          <p className="rounded-lg bg-surface-2 px-4 py-12 text-center text-base text-ink/80">
             Nicio alertă încă. Apasă pe clopoțelul de lângă un produs ca să
             pornești una.
           </p>
@@ -93,7 +93,7 @@ export function Alerts() {
                     initial={animateIn ? "hidden" : false}
                     animate="shown"
                     exit="exit"
-                    className="group relative flex items-center gap-4 rounded-[20px] border border-line bg-surface p-2 pr-3 transition-[transform,border-color] duration-[120ms] ease-out hover:-translate-y-0.5 hover:border-line-strong hover:duration-[180ms]"
+                    className="group relative flex items-center gap-4 rounded-lg border border-line bg-surface p-2 pr-3 transition-[transform,border-color] duration-[120ms] ease-out hover:-translate-y-0.5 hover:border-line-strong hover:duration-[180ms]"
                   >
                     <span className="h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-surface-2">
                       <ProductPhoto
@@ -105,11 +105,11 @@ export function Alerts() {
                     <div className="min-w-0 flex-1">
                       <Link
                         to={`/p/${w.productId}`}
-                        className="block truncate text-base font-medium text-ink decoration-1 underline-offset-[5px] outline-none group-hover:underline focus-visible:underline after:absolute after:inset-0 after:rounded-[20px] focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-link"
+                        className="block truncate text-base font-medium text-ink decoration-1 underline-offset-[5px] outline-none group-hover:underline focus-visible:underline after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-link"
                       >
                         {p?.title ?? "Produs"}
                       </Link>
-                      <p className="text-[13px] font-medium text-ink-2">
+                      <p className="text-meta font-medium text-ink-2">
                         {p && <>{STORE_NAME[p.store]} · </>}
                         {p?.variant && <>{p.variant} · </>}
                         <span className={w.active ? undefined : "line-through"}>
@@ -153,7 +153,7 @@ function TelegramCard() {
   return (
     <section
       aria-labelledby="tg-heading"
-      className="rounded-[20px] border border-line bg-surface p-5"
+      className="rounded-lg border border-line bg-surface p-5"
     >
       <div className="flex items-start gap-4">
         <img

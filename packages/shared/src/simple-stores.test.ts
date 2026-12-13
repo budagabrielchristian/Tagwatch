@@ -20,6 +20,8 @@ describe("magazinele simple", () => {
     ["https://lensa.ro/ochelari-de-soare-barbati-hugo-hg-1433-s-6lb/", "lensa", "ochelari-de-soare-barbati-hugo-hg-1433-s-6lb", "https://lensa.ro/ochelari-de-soare-barbati-hugo-hg-1433-s-6lb/"],
     ["https://www.maccosmetics.ro/product/168-synthetic-large-angled-contour-brush", "mac", "168-synthetic-large-angled-contour-brush", "https://www.maccosmetics.ro/product/168-synthetic-large-angled-contour-brush"],
     ["https://obsentum.com/ro/product/OBSENTCRED_RPO/Royal%20Princess%20Oud_Parent/", "obsentum", "obsentcred_rpo", "https://obsentum.com/ro/product/OBSENTCRED_RPO/Royal%20Princess%20Oud_Parent/"],
+    ["https://www.lidl.ro/p/focaccia-cu-usturoi/p10064781?utm_source=x", "lidl", "10064781", "https://www.lidl.ro/p/focaccia-cu-usturoi/p10064781"],
+    ["https://www.motivi.com/ro_RO/top-cu-franjuri-din-paiete-D183Q000713N033.html", "motivi", "d183q000713n033", "https://www.motivi.com/ro_RO/top-cu-franjuri-din-paiete-D183Q000713N033.html"],
   ])("%s", (url, store, id, canonical) => {
     expect(parseProductUrl(url)).toEqual({ store, externalId: id, canonicalUrl: canonical });
   });
@@ -39,6 +41,8 @@ describe("magazinele simple", () => {
     "https://www.springfarma.com/vitamine-si-suplimente/sanatatea-ochilor/vedere-incetosata.html",
     "https://animax.ro/collections/caini",
     "https://www.anvelope-autobon.ro/anvelope-cooper/",
+    "https://www.anvelope-autobon.ro/anvelope-auto/mazda/cx-3/",
+    "https://www.anvelope-autobon.ro/anvelope-auto/mazda/bt-50/",
     "https://hamza.ro/collections/rochii",
     "https://www.teilor.ro/bijuterii/inele",
     "https://lensa.ro/ochelari-soare/",
@@ -46,6 +50,10 @@ describe("magazinele simple", () => {
     "https://www.maccosmetics.ro/products/mini-mac-travel-size-makeup",
     "https://obsentum.com/ro/c/homefragrances/",
     "https://obsentum.com/en/product/OBSENTCRED_RPO/Royal/",
+    "https://www.lidl.ro/c/alimente-bauturi/s10068374",
+    "https://www.motivi.com/ro_RO/trending-now/party-collection",
+    "https://www.motivi.com/it_IT/camicia-corta-in-mussola-di-ramie-5021W000522N.html",
+    "https://www.motivi.com/ro_RO/termeni-%C8%99i-condi%C8%9Bii",
   ])("nu ia drept produs %s", (url) => {
     expect(parseProductUrl(url)).toBeNull();
   });

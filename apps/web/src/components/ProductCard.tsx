@@ -116,7 +116,7 @@ export function ProductCard({
     >
       <article
         className={cn(
-          "group relative flex w-full flex-col rounded-[20px] border border-line bg-surface p-2",
+          "group relative flex w-full flex-col rounded-lg border border-line bg-surface p-2",
           "transition-[translate,border-color,box-shadow] duration-[140ms] ease-out",
           "hover:-translate-y-0.5 hover:border-[#3b4d85] hover:shadow-[0_20px_44px_-22px_rgb(47_91_245/0.55)] hover:duration-[260ms] hover:ease-[cubic-bezier(0.34,1.7,0.64,1)]",
         )}
@@ -126,7 +126,7 @@ export function ProductCard({
         </div>
 
         <div className="flex flex-1 flex-col px-2 pb-2 pt-4">
-          <p className="text-[13px] font-medium text-ink-2" aria-live="polite">
+          <p className="text-meta font-medium text-ink-2" aria-live="polite">
             {STORE_NAME[p.store]}
             {p.variant && p.condition !== "refurbished" && <> · {p.variant}</>} · <Status p={p} />
             <ConditionBadge condition={p.condition} grade={p.condition === "refurbished" ? p.variant : null} className="ml-2 align-middle" />
@@ -140,7 +140,7 @@ export function ProductCard({
                 "line-clamp-2 text-base font-medium leading-6 text-ink outline-none",
                 "decoration-1 underline-offset-[5px] group-hover:underline focus-visible:underline",
                 // Tot cardul e ținta clicului; inelul de focus îl înconjoară întreg.
-                "after:absolute after:inset-0 after:rounded-[20px] focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-link",
+                "after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-link",
               )}
             >
               {p.title}
@@ -160,7 +160,7 @@ export function ProductCard({
                   transition={{ layout: spring.bouncy }}
                   className="flex items-center gap-2"
                 >
-                  <span className="text-[22px] font-medium leading-7 tracking-[-0.02em] text-ink tabular-nums">
+                  <span className="text-figure font-medium leading-7 tracking-[-0.02em] text-ink tabular-nums">
                     {formatMoney(p.priceBani, p.currency)}
                   </span>
                   {p.previousPriceBani != null && (
@@ -171,17 +171,17 @@ export function ProductCard({
                 <span className="block leading-tight">
                   <span className="block text-base font-medium leading-7 text-ink">Nu se mai vinde</span>
                   {lastKnown(p.spark) != null && (
-                    <span className="block text-[13px] text-ink-2 tabular-nums">
+                    <span className="block text-meta text-ink-2 tabular-nums">
                       ultimul preț {formatMoney(lastKnown(p.spark)!, p.currency)}
                     </span>
                   )}
                 </span>
               ) : p.lastPriceBani != null ? (
                 <span className="block leading-tight">
-                  <span className="block text-[22px] font-medium leading-7 tracking-[-0.02em] text-ink-2 tabular-nums">
+                  <span className="block text-figure font-medium leading-7 tracking-[-0.02em] text-ink-2 tabular-nums">
                     {formatMoney(p.lastPriceBani, p.currency)}
                   </span>
-                  <span className="block text-[13px] text-ink-2">ultimul preț</span>
+                  <span className="block text-meta text-ink-2">ultimul preț</span>
                 </span>
               ) : (
                 <span className="text-base leading-7 text-ink-2">Fără preț</span>
@@ -193,7 +193,7 @@ export function ProductCard({
                     from={ref.bani}
                     to={p.priceBani}
                     label={ref.short}
-                    className="mt-0.5 text-[13px]"
+                    className="mt-0.5 text-meta"
                   />
                 )}
             </div>
@@ -207,7 +207,7 @@ export function ProductCard({
             {p.verdict ? (
               <VerdictBadge code={p.verdict.code} reveal={revealVerdict} />
             ) : (
-              <span className="text-[13px] font-medium text-ink-2">
+              <span className="text-meta font-medium text-ink-2">
                 {pending
                   ? "Verdictul vine după prima citire"
                   : gone

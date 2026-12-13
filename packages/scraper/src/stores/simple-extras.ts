@@ -40,12 +40,11 @@ export const SIMPLE_EXTRAS: Partial<Record<SimpleStoreCode, Extra>> = {
   animax: shopify,
   hamza: shopify,
 
-  // Datele produsului principal au `sellingActive`, apoi prețul de acum și prețul standard, în bani.
-  bonami: (html, p) => {
-    const units = (raw: string | undefined) => Number(raw?.match(/"units":(\d+)/)?.[1] ?? NaN);
-    const m = html.match(/"sellingActive":(?:true|false),[^{}]{0,200}"customerPrice":\{"amount":\{([^{}]*)\}[^{}]*\},"retailPrice":\{"amount":\{([^{}]*)\}/);
-    return { listPriceBani: units(m?.[1]) === p.priceBani ? units(m?.[2]) || null : null };
-  },
+  // „Preț de referință 1 429 Lei” e tăiat în pagină; „Preț standard” e scris simplu, deci nu e o reducere anunțată.
+  // `RightSection` e caseta de cumpărare a produsului; celelalte produse au `SmallProductCard`.
+  bonami: (html) => ({
+    listPriceBani: parseRoPrice(html.match(/class="RightSection_retailPrice__[^"]*"><span>[^<]*<span class="RightSection_lineThrough__[^"]*">([^<]+)</)?.[1] ?? ""),
+  }),
 
   // Prețuri cu punct la zecimale: „239.99 RON”.
   okian: (html) => ({

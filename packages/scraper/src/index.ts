@@ -10,7 +10,7 @@ import { mobexpert } from "./stores/mobexpert.ts";
 import { notino } from "./stores/notino.ts";
 import { ozone } from "./stores/ozone.ts";
 import { SIMPLE_ADAPTERS } from "./stores/simple.ts";
-import type { Priority } from "./fetcher.ts";
+import type { Lane, Priority } from "./fetcher.ts";
 import { conditionOf } from "../../shared/src/condition.ts";
 import { jsonLdCondition, jsonLdImage } from "./jsonld.ts";
 import { metaContent } from "./stores/common.ts";
@@ -51,11 +51,11 @@ export type ScrapeOutcome =
 export async function scrapeProduct(
   fetcher: PoliteFetcher,
   url: string,
-  opts: { priority?: Priority } = {},
+  opts: { priority?: Priority; lane?: Lane } = {},
 ): Promise<ScrapeOutcome> {
   const match = adapterFor(url);
   if (!match) throw new Error(`Magazin nesuportat: ${url}`);
-  const page = await fetcher.get(url, { priority: opts.priority });
+  const page = await fetcher.get(url, { priority: opts.priority, lane: opts.lane });
   if (page.status === 404 || page.status === 410) return { ok: false, reason: "gone", status: page.status };
   if (page.status >= 400) throw new ParseError(match.adapter.id, url, `răspuns ${page.status}`);
   const product = match.adapter.parse(page.html, url);

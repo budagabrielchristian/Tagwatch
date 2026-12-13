@@ -50,8 +50,12 @@ const IMAGE_SITEMAP = /image/i;
 const PRODUCT_HINT = /product|produs/i;
 const fileName = (url: string) => url.split("?")[0]!.split("/").pop()!.replace(/sitemap/gi, "");
 
-/** itGalaxy ne blochează; restul magazinelor cu parser intră în catalog. */
-const catalogStores = () => STORES.filter((a) => a.id !== "itgalaxy");
+/**
+ * itGalaxy ne blochează, iar sitemap-urile Motivi n-au paginile în română (le-am citi degeaba); restul magazinelor
+ * cu parser intră în catalog.
+ */
+const NOT_IN_CATALOG = new Set(["itgalaxy", "motivi"]);
+const catalogStores = () => STORES.filter((a) => !NOT_IN_CATALOG.has(a.id));
 
 export interface CatalogOptions {
   log?: (msg: string) => void;
@@ -257,11 +261,12 @@ export class CatalogIndexer {
       let failedSitemaps = 0;
 
       while (queue.length && read < CATALOG.maxSitemaps) {
-        // Sitemap-urile de produse primele, cele de poze la urmă; arhivele .gz, articolele și categoriile le sărim.
+        // Sitemap-urile de produse primele, cele de poze la urmă; articolele și categoriile le sărim. Arhivele .gz le
+        // dezarhivează fetcher-ul.
         const rank = (u: string) => (IMAGE_SITEMAP.test(fileName(u)) ? 2 : PRODUCT_HINT.test(fileName(u)) ? 0 : 1);
         queue.sort((a, b) => rank(a) - rank(b));
         const next = queue.shift()!;
-        if (visited.has(next) || next.endsWith(".gz") || NOT_PRODUCTS.test(fileName(next))) continue;
+        if (visited.has(next) || NOT_PRODUCTS.test(fileName(next))) continue;
         if (IMAGE_SITEMAP.test(fileName(next)) && !imageless.size) continue;
         visited.add(next);
         read++;

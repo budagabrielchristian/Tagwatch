@@ -48,7 +48,8 @@ export function useDemoLogin() {
 
 export function useLogout() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: api.logout, onSettled: () => switchAccount(qc, null) });
+  // Doar după ce serverul a închis sesiunea: altfel pagina ar arăta „ieșit”, iar la reîncărcare am fi tot în cont.
+  return useMutation({ mutationFn: api.logout, onSuccess: () => switchAccount(qc, null) });
 }
 
 /** `leave` rulează înaintea ștergerii sesiunii din cache, ca pagina contului să nu mai apuce să ceară conectarea. */

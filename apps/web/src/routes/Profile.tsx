@@ -53,7 +53,7 @@ function useSection(): [SectionId, (id: SectionId) => void] {
   return [current, (id) => setParams(id === "statistici" ? {} : { sectiune: id }, { preventScrollReset: true })];
 }
 
-const card = "rounded-[20px] border border-line bg-surface p-5 sm:p-7";
+const card = "rounded-lg border border-line bg-surface p-5 sm:p-7";
 
 function Section({ id, title, lead, children }: { id: string; title: string; lead?: string; children: ReactNode }) {
   return (
@@ -61,7 +61,7 @@ function Section({ id, title, lead, children }: { id: string; title: string; lea
       <h2 id={`${id}-h`} className="text-xl tracking-[-0.025em] text-ink">
         {title}
       </h2>
-      {lead && <p className="mt-1 text-[15px] text-ink-2">{lead}</p>}
+      {lead && <p className="mt-1 text-body text-ink-2">{lead}</p>}
       <div className="mt-6">{children}</div>
     </section>
   );
@@ -90,7 +90,7 @@ export function Profile() {
         </span>
         <div className="min-w-0">
           <h1 className="truncate text-[clamp(1.75rem,4vw,2.5rem)] leading-tight tracking-[-0.035em] text-ink">{me.name}</h1>
-          <p className="mt-1 truncate text-[15px] text-ink-2">
+          <p className="mt-1 truncate text-body text-ink-2">
             {me.email} · cont din {since}
           </p>
         </div>
@@ -157,7 +157,7 @@ function SectionTabs({ current, onSelect }: { current: SectionId; onSelect: (id:
             tabIndex={on ? 0 : -1}
             onClick={() => onSelect(id)}
             className={cn(
-              "relative flex h-11 shrink-0 items-center gap-2.5 rounded-lg px-3.5 text-[15px] transition-colors duration-150 lg:w-full",
+              "relative flex h-11 shrink-0 items-center gap-2.5 rounded-lg px-3.5 text-body transition-colors duration-150 lg:w-full",
               on ? "text-ink" : "text-ink-2 hover:text-ink",
             )}
           >
@@ -206,7 +206,7 @@ function Stats() {
             key={t.label}
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0, transition: { ...spring.punchy, delay: 0.06 + i * 0.05 } }}
-            className="flex flex-col justify-between gap-6 rounded-[20px] border border-line bg-surface p-4 sm:p-5"
+            className="flex flex-col justify-between gap-6 rounded-lg border border-line bg-surface p-4 sm:p-5"
           >
             <span className="text-sm leading-snug text-ink-2">{t.label}</span>
             <span className="font-display text-[2.25rem] leading-none tracking-[-0.04em] text-ink tabular-nums">
@@ -216,7 +216,7 @@ function Stats() {
         ))}
       </ul>
       {data && (
-        <p className="mt-3 px-1 text-[15px] text-ink-2">
+        <p className="mt-3 px-1 text-body text-ink-2">
           {savings.length > 0 ? (
             <>
               La reducerile reale de acum, prețurile sunt cu{" "}
@@ -319,7 +319,7 @@ function Row({ title, detail, children }: { title: string; detail: ReactNode; ch
   return (
     <div className="flex items-start justify-between gap-5 py-4 first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <p className="text-[15px] font-medium text-ink">{title}</p>
+        <p className="text-body font-medium text-ink">{title}</p>
         <p className="mt-0.5 text-sm text-ink-2">{detail}</p>
       </div>
       <div className="shrink-0 pt-0.5">{children}</div>
@@ -423,7 +423,7 @@ function SettingsPanel({ only }: { only: "notificari" | "preferinte" }) {
       {only === "preferinte" && (
       <Section id="preferinte" title="Preferințe" lead="Se aplică la căutare și la alertele noi.">
         <fieldset>
-          <legend className="text-[15px] font-medium text-ink">Magazine în căutare</legend>
+          <legend className="text-body font-medium text-ink">Magazine în căutare</legend>
           <div className="mt-3 flex flex-wrap gap-2">
             {LIVE_STORES.map((store) => {
               const on = s.preferences.stores.includes(store);
@@ -434,7 +434,7 @@ function SettingsPanel({ only }: { only: "notificari" | "preferinte" }) {
                   aria-pressed={on}
                   onClick={() => toggleStore(store)}
                   className={cn(
-                    "inline-flex h-11 items-center gap-2 rounded-full border px-4 text-[15px] transition-[background-color,border-color,color,scale] duration-150 active:scale-[0.97]",
+                    "inline-flex h-11 items-center gap-2 rounded-full border px-4 text-body transition-[background-color,border-color,color,scale] duration-150 active:scale-[0.97]",
                     on
                       ? "border-link/60 bg-accent/15 text-ink"
                       : "border-line-strong text-ink-2 hover:border-ink/40 hover:text-ink",
@@ -452,7 +452,7 @@ function SettingsPanel({ only }: { only: "notificari" | "preferinte" }) {
         </fieldset>
 
         <fieldset className="mt-7">
-          <legend className="text-[15px] font-medium text-ink">Mărimile tale</legend>
+          <legend className="text-body font-medium text-ink">Mărimile tale</legend>
           <p className="mt-0.5 text-sm text-ink-2">
             Le alegem dinainte când adaugi un produs cu mărimi și în filtrele căutării. Apasă din nou ca să ștergi una.
           </p>
@@ -476,7 +476,7 @@ function SettingsPanel({ only }: { only: "notificari" | "preferinte" }) {
                           aria-checked={on}
                           onClick={() => prefs({ sizes: { ...s.preferences.sizes, [kind]: on ? null : size } })}
                           className={cn(
-                            "inline-flex h-11 min-w-11 items-center justify-center rounded-xl border px-3 text-[15px] tabular-nums transition-[background-color,border-color,color,scale,translate] duration-150 active:scale-[0.97] pointer-fine:hover:-translate-y-px",
+                            "inline-flex h-11 min-w-11 items-center justify-center rounded-xl border px-3 text-body tabular-nums transition-[background-color,border-color,color,scale,translate] duration-150 active:scale-[0.97] pointer-fine:hover:-translate-y-px",
                             on
                               ? "border-link/60 bg-accent/15 font-medium text-ink"
                               : "border-line-strong text-ink-2 hover:border-ink/40 hover:text-ink",
@@ -494,7 +494,7 @@ function SettingsPanel({ only }: { only: "notificari" | "preferinte" }) {
         </fieldset>
 
         <fieldset className="mt-7">
-          <legend className="text-[15px] font-medium text-ink">Pragul implicit al alertelor</legend>
+          <legend className="text-body font-medium text-ink">Pragul implicit al alertelor</legend>
           <p className="mt-0.5 text-sm text-ink-2">Cu cât trebuie să scadă prețul ca să te anunțăm. Îl poți schimba la fiecare alertă.</p>
           <div role="radiogroup" aria-label="Pragul implicit" className="mt-3 grid grid-cols-[1.7fr_1fr_1fr_1fr] gap-1 rounded-xl bg-surface-2 p-1 sm:inline-grid sm:grid-cols-[repeat(4,auto)]">
             {DROP_OPTIONS.map((o) => {
@@ -507,7 +507,7 @@ function SettingsPanel({ only }: { only: "notificari" | "preferinte" }) {
                   aria-checked={on}
                   onClick={() => prefs({ defaultMinDropPct: o.value })}
                   className={cn(
-                    "relative h-10 whitespace-nowrap rounded-lg px-2 text-[14px] transition-colors duration-150 sm:px-4 sm:text-[15px]",
+                    "relative h-10 whitespace-nowrap rounded-lg px-2 text-sm transition-colors duration-150 sm:px-4 sm:text-body",
                     on ? "text-ink" : "text-ink-2 hover:text-ink",
                   )}
                 >
@@ -611,7 +611,7 @@ function DeleteAccount() {
                   initial={{ opacity: 0, scale: 0.92, y: 10 }}
                   animate={{ opacity: 1, scale: 1, y: 0, transition: spring.punchy }}
                   exit={{ opacity: 0, scale: 0.96, transition: { duration: dur.fast, ease: ease.in } }}
-                  className="pointer-events-auto w-full max-w-sm rounded-[20px] border border-line bg-surface p-5 shadow-pop"
+                  className="pointer-events-auto w-full max-w-sm rounded-lg border border-line bg-surface p-5 shadow-pop"
                 >
                   <AlertDialog.Title className="text-base font-semibold text-ink">Ștergi contul?</AlertDialog.Title>
                   <AlertDialog.Description className="mt-1.5 text-sm text-ink-2">

@@ -25,7 +25,7 @@ const URLS = {
 
 describe("prețul tăiat, pe magazine", () => {
   it.each([
-    ["bonami", 1022, `"sellingActive":true,"isDiscountable":false,"customerPrice":{"amount":{"units":102200,"scale":2},"currency":"RON"},"retailPrice":{"amount":{"scale":2,"units":144900},"currency":"RON"}`, 144900],
+    ["bonami", 1027, `<div class="RightSection_retailPrice__p4_6D"><span>Preț de referință <span class="RightSection_lineThrough__o27Bo">1 429 Lei</span></span></div>`, 142900],
     ["okian", 191.99, `<div class="price_remade"> <div class="pold"><span>239.99 RON</span></div> <div class="pnew">191.99 RON</div></div>`, 23999],
     ["springfarma", 30.59, `<input name="product" value="7"><span id="old-price-9" data-price-amount="99" data-price-type="oldPrice"></span><span id="old-price-7" data-price-amount="43.7" data-price-type="oldPrice"></span>`, 4370],
     ["lensa", 99.99, `<div class="price-box position-relative"><p class="old_price"><del>1.349,00 Lei</del></p><h5 class="price-value"> 99,99 Lei</h5></div>`, 134900],
@@ -38,6 +38,11 @@ describe("prețul tăiat, pe magazine", () => {
   ] as const)("%s", (store, price, body, list) => {
     expect(read(URLS[store], page(price, body))).toMatchObject({ priceBani: Math.round(price * 100), listPriceBani: list });
     expect(read(URLS[store], page(price, "")).listPriceBani).toBeNull();
+  });
+
+  it("Bonami: „Preț standard”, scris fără să fie tăiat, nu e preț tăiat", () => {
+    const body = `<div class="RightSection_retailPrice__p4_6D"><span>Preț standard 1 449 Lei</span></div>`;
+    expect(read(URLS.bonami, page(1022, body)).listPriceBani).toBeNull();
   });
 
   it("nu ia reducerea altui produs din pagină", () => {

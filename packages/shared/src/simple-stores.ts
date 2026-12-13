@@ -1,11 +1,13 @@
 /**
  * Magazinele „simple”: prețul, titlul și stocul vin din JSON-LD-ul paginii (`baseProduct` din scraper), fără cod
  * special. Un magazin de aici are nevoie doar de host, de tiparul linkului de produs și de linkul curat.
- * Verificate pe 11 decembrie 2026: robots.txt permite paginile de produs, robotul nostru primește prețul în pagină,
+ * Verificate pe 11 decembrie 2026 (Lidl și Motivi pe 13 decembrie): robots.txt permite paginile de produs, robotul nostru primește prețul în pagină,
  * iar termenii nu interzic roboții (detalii în docs/surse-scraping.md, „Verificare extinsă”).
  *
  * Importă doar `condition.ts` (cu extensie), ca să-l poată folosi și scraper-ul rulat direct cu `node`.
- * Prețul tăiat și corecturile fiecărui magazin sunt în `packages/scraper/src/stores/simple-extras.ts`.
+ * Prețul tăiat (`listPrice`): `own` = regula magazinului din `packages/scraper/src/stores/simple-extras.ts`, altfel
+ * platforma din `packages/scraper/src/listprice.ts`; null unde nu apare în pagină (Tefal afișează doar „PRP”, prețul
+ * recomandat) sau n-am găsit încă un produs redus pe care să-l verificăm.
  */
 
 import { gradeFromParam, hasGrades } from "./condition.ts";
@@ -25,9 +27,12 @@ export interface SimpleStore {
   canonical: (m: RegExpMatchArray) => string;
   /** Pagina spune dacă produsul e în stoc. */
   stock: boolean;
-  /** Citim prețul tăiat. Nu la Tefal (afișează doar „PRP”, prețul recomandat) și nici unde nu l-am văzut în pagină. */
-  listPrice: boolean;
+  /** De unde citim prețul tăiat; null dacă nu apare în pagină sau nu l-am găsit încă. */
+  listPrice: ListPriceSource | "own" | null;
 }
+
+/** Platforma paginii, pentru prețul tăiat: fiecare își arată perechea „preț vechi / preț nou” altfel. */
+export type ListPriceSource = "shopify" | "magento" | "woocommerce" | "lidl" | "lensa" | "sylius";
 
 export const SIMPLE_STORES = [
   {
@@ -40,7 +45,7 @@ export const SIMPLE_STORES = [
     idGroup: 2,
     canonical: (m) => `https://www.hornbach.ro/p/${m[1]}/${m[2]}/`,
     stock: false,
-    listPrice: false,
+    listPrice: null,
   },
   {
     code: "bonami",
@@ -52,7 +57,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://www.bonami.ro/p/${m[1]}`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "okian",
@@ -64,7 +69,7 @@ export const SIMPLE_STORES = [
     idGroup: 2,
     canonical: (m) => `https://okian.ro/${m[1]}.html`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "flip",
@@ -76,7 +81,7 @@ export const SIMPLE_STORES = [
     idGroup: 3,
     canonical: (m) => `https://flip.ro/magazin/${m[1]}/${m[2]}/${m[3]}/`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "technomani",
@@ -88,7 +93,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://technomani.ro/product/${m[1]}/`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "tefal",
@@ -100,7 +105,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://www.tefal.ro/${m[1]}`,
     stock: true,
-    listPrice: false,
+    listPrice: null,
   },
   {
     code: "springfarma",
@@ -112,7 +117,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://www.springfarma.com/${m[1]}.html`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "animax",
@@ -124,7 +129,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://animax.ro/products/${m[1]}`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "autobon",
@@ -132,11 +137,12 @@ export const SIMPLE_STORES = [
     host: "anvelope-autobon.ro",
     origin: "https://www.anvelope-autobon.ro",
     // `/anvelope-<marcă>/<model>/<dimensiune>-<cod>/` (ex. `/anvelope-cooper/cooper-cobra-g-t/235-60-r15-5767/`).
-    path: /^\/(anvelope-[a-z0-9-]+)\/([a-z0-9-]+)\/([a-z0-9-]+-\d+(?:-[a-z]+)?)$/i,
+    // Dimensiunea începe cu o cifră; `/anvelope-auto/<marcă>/<model>/` sunt pagini de modele de mașini, nu produse.
+    path: /^\/(anvelope-(?!auto\/)[a-z0-9-]+)\/([a-z0-9-]+)\/(\d[a-z0-9-]*-\d+(?:-[a-z]+)?)$/i,
     idGroup: 3,
     canonical: (m) => `https://www.anvelope-autobon.ro/${m[1]}/${m[2]}/${m[3]}/`,
     stock: true,
-    listPrice: false,
+    listPrice: null,
   },
   {
     code: "hamza",
@@ -148,7 +154,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://hamza.ro/products/${m[1]}`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "teilor",
@@ -160,7 +166,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://www.teilor.ro/product/${m[1]}`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "daar",
@@ -172,7 +178,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://daar.ro/product/${m[1]}`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "lensa",
@@ -185,7 +191,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://lensa.ro/${m[1]}/`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "mac",
@@ -197,7 +203,7 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://www.maccosmetics.ro/product/${m[1]}`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
   },
   {
     code: "obsentum",
@@ -209,7 +215,33 @@ export const SIMPLE_STORES = [
     idGroup: 1,
     canonical: (m) => `https://obsentum.com/ro/product/${m[1]}/${m[2]}/`,
     stock: true,
-    listPrice: true,
+    listPrice: "own",
+  },
+  {
+    code: "lidl",
+    name: "Lidl",
+    host: "lidl.ro",
+    origin: "https://www.lidl.ro",
+    // `/p/<nume>/p<cod>`; categoriile sunt `/c/…`. Sitemap-ul de produse e o arhivă .gz.
+    path: /^\/p\/([a-z0-9-]+)\/p(\d+)$/i,
+    idGroup: 2,
+    canonical: (m) => `https://www.lidl.ro/p/${m[1]}/p${m[2]}`,
+    // Lidl nu vinde online: pagina spune mereu „fără stoc”, deși produsul e în magazine.
+    stock: false,
+    listPrice: "lidl",
+  },
+  {
+    code: "motivi",
+    name: "Motivi",
+    host: "motivi.com",
+    origin: "https://www.motivi.com",
+    // `/ro_RO/<nume>-<COD>.html`; doar varianta în română. Sitemap-urile n-au paginile `ro_RO`: produsele intră
+    // doar din linkurile urmărite, nu și din catalog.
+    path: /^\/ro_RO\/([^/]+)-([a-z0-9]{12,16})\.html$/i,
+    idGroup: 2,
+    canonical: (m) => `https://www.motivi.com/ro_RO/${m[1]}-${m[2]}.html`,
+    stock: true,
+    listPrice: null,
   },
 ] as const satisfies readonly SimpleStore[];
 

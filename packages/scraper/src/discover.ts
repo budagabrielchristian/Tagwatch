@@ -44,10 +44,9 @@ export async function discoverProducts(
   const found = new Set<string>();
   let read = 0;
   while (queue.length && read < maxSitemaps && found.size < limit) {
-    // Sitemap-urile de produse înaintea celor de categorii sau articole; arhivele .gz nu le citim.
+    // Sitemap-urile de produse înaintea celor de categorii sau articole (și cele .gz, dezarhivate de fetcher).
     queue.sort((a, b) => Number(isProductMap(b)) - Number(isProductMap(a)));
     const next = queue.shift()!;
-    if (next.endsWith(".gz")) continue;
     read++;
     // Primii 2 MB ajung: au mii de linkuri, iar restul fișierului nu-l mai descărcăm.
     const page = await fetcher.get(next, { partialBytes: 2 * 1024 * 1024 });

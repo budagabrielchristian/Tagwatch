@@ -33,6 +33,8 @@ The plan lives in `PLAN.md`, the to-do list in `README.md` ("Ce a rămas de făc
   worker and the catalog indexer run in the same process.
   - `src/worker.ts`: reads due products; `kick(id)` reads one now, ahead of everything else.
   - `src/catalog.ts`: weekly sitemap catalog, one store at a time, only new or changed rows written.
+  - `src/store-check.ts`: daily check of 3 known products per store; emails `ALERT_EMAIL` when a store's state changes.
+    Shown on the web page `/admin` (asks for `ADMIN_TOKEN`).
   - `src/routes/products.ts`: products, search (tracked first, then catalog), `POST /products/open`.
 - `packages/scraper`: `PoliteFetcher` (lanes `page` and `bulk`; `priority: "high"` for a user waiting), one parser
   per store in `src/stores/`, plus the table-driven "simple" stores.
@@ -43,12 +45,13 @@ The plan lives in `PLAN.md`, the to-do list in `README.md` ("Ce a rămas de făc
 
 - **Money** is an integer number of bani (1 leu = 100 bani). One price point per product per day.
 - **User-facing text and code comments are in Romanian**, written plainly. Code identifiers are in English.
-- **Adding a simple store** (price, title and stock in JSON-LD): one row in `packages/shared/src/simple-stores.ts`,
+- **Adding a simple store** (price, title and stock in JSON-LD): one row in `packages/shared/src/simple-stores.ts` (`listPrice`:
+  the platform from `packages/scraper/src/listprice.ts`, `own` for a rule in `simple-extras.ts`, or null),
   its code in `StoreCode`, a migration that adds it to users' store settings (see `0008_new_simple_stores.sql`), and
-  a line in `docs/surse-scraping.md`. A store that needs more (crossed-out price, sizes, another format) gets its own
+  a line in `docs/surse-scraping.md`. A store that needs more (sizes, another format) gets its own
   parser in `packages/scraper/src/stores/` with fixtures in `test/`.
 - **Crossed-out price and per-store fixes** for simple stores live in `packages/scraper/src/stores/simple-extras.ts`.
-  Tie every rule to the page's own product (pages also show other discounted products), and set `listPrice: true` in
+  Tie every rule to the page's own product (pages also show other discounted products), and set `listPrice` in
   the table only when the page has a real crossed-out price (Tefal's "PRP" is not one).
 - **Condition** (new, open box, refurbished, used) lives in `packages/shared/src/condition.ts`. Only new offers can be
   called "cel mai mic preț". On Flip people track one grade (`externalId` `<id>:<grade>`, `?shape=` in the link); the
@@ -68,4 +71,5 @@ The plan lives in `PLAN.md`, the to-do list in `README.md` ("Ce a rămas de făc
   - `POST /api/admin/collect`: add links without a user.
   - `POST /api/admin/catalog/refresh {"stores": [...]}`: re-read the catalog now.
   - `GET /api/stores/health`: per-store state and catalog size (no token needed).
+  - `GET /api/admin/stores`: the same, with the daily check's problems; `POST /api/admin/stores/check {"stores": [...]}` checks now.
 - Demo login: `POST /api/auth/demo`, when `DEMO_ACCOUNT` is on.

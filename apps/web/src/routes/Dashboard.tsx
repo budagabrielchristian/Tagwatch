@@ -43,17 +43,17 @@ function HomeHero({ heroIn, searchRef, children }: { heroIn: boolean; searchRef?
         id="add-heading"
         className="mx-auto max-w-[16ch] text-[clamp(2.25rem,5.6vw,4rem)] font-normal leading-[1.02] tracking-[-0.04em] text-ink"
       >
-        Află dacă reducerea e reală
+        Prețul real din spatele reducerii
       </motion.h1>
       <motion.p
         variants={heroRise}
         custom={1}
         initial={heroIn ? "hidden" : false}
         animate="shown"
-        className="mx-auto mt-5 max-w-[52ch] text-[17px] leading-7 text-ink/80"
+        className="mx-auto mt-5 max-w-[52ch] text-balance text-lead leading-7 text-ink/80"
       >
-        Lipește linkul sau caută produsul. Îi notăm prețul în fiecare zi, iar când apare o reducere o comparăm cu prețul
-        din ultimele 30 și 90 de zile.
+        Lipește linkul unui produs. Îi urmărim prețul zilnic și îți arătăm dacă reducerea e reală sau prețul a fost
+        umflat înainte.
       </motion.p>
       <motion.div
         ref={searchRef}
@@ -86,16 +86,16 @@ function GuestHome() {
             <h2 id="showcase-heading" className="text-2xl font-normal tracking-[-0.03em] text-ink">
               Reduceri verificate de Tagwatch
             </h2>
-            <p className="mt-1 text-[15px] text-ink-2">Deschide un produs ca să vezi istoricul prețului și verdictul.</p>
+            <p className="mt-1 text-body text-ink-2">Deschide un produs ca să vezi istoricul prețului și verdictul.</p>
           </div>
-          <Link to="/cont-nou" className="inline-flex h-11 items-center text-[15px] font-medium text-link underline-offset-4 hover:underline">
+          <Link to="/cont-nou" className="inline-flex h-11 items-center text-body font-medium text-link underline-offset-4 hover:underline">
             Urmărește produsele tale
           </Link>
         </div>
         {isLoading && (
           <ul className={GRID} aria-label="Se încarcă">
             {[0, 1, 2, 3].map((i) => (
-              <li key={i} className="h-[400px] animate-pulse rounded-[20px] bg-surface-2" />
+              <li key={i} className="h-[400px] animate-pulse rounded-lg bg-surface-2" />
             ))}
           </ul>
         )}
@@ -129,6 +129,10 @@ function MemberHome() {
   useLayoutEffect(() => {
     const el = searchWrapRef.current;
     if (!el) return;
+    // Poziția de acum, imediat: observatorul răspunde abia la cadrul următor, iar până atunci antetul ar putea arăta
+    // căutarea mică deși cea mare e pe ecran.
+    const r = el.getBoundingClientRect();
+    setHeroInView(r.bottom > 64 && r.top < window.innerHeight);
     const io = new IntersectionObserver(([e]) => setHeroInView(!!e?.isIntersecting), { rootMargin: "-64px 0px 0px 0px" });
     io.observe(el);
     return () => {
@@ -215,13 +219,13 @@ function MemberHome() {
         {isLoading && (
           <ul className={GRID} aria-label="Se încarcă">
             {[0, 1, 2, 3].map((i) => (
-              <li key={i} className="h-[400px] animate-pulse rounded-[20px] bg-surface-2" />
+              <li key={i} className="h-[400px] animate-pulse rounded-lg bg-surface-2" />
             ))}
           </ul>
         )}
 
         {isError && (
-          <div className="flex items-center justify-between gap-4 rounded-[20px] border border-line bg-surface p-5">
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-line bg-surface p-5">
             <p className="text-base text-ink">Nu am putut încărca produsele.</p>
             <Button variant="secondary" onClick={() => void refetch()}>
               Încearcă din nou

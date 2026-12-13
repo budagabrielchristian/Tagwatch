@@ -1,11 +1,12 @@
+import { listPriceFrom } from "../listprice.ts";
 import type { StoreAdapter } from "../types.ts";
 import { baseProduct, cheapestOffer, offerForUrl, onHost, tryUrl } from "./common.ts";
 
 /**
  * mobexpert.ro (Shopify): `/products/<cod>`; ID-ul e codul din link.
- * Prețul tăiat e `compare_at_price` din datele produsului (deja în bani: 304500 = 3.045,00 lei),
- * luat doar din obiectul al cărui `price` e prețul din JSON-LD. Variantele cu prețul 0
- * nu se vând: dacă prima e așa, luăm cea mai ieftină cu preț.
+ * Prețul tăiat e `compare_at_price` din datele produsului (deja în bani: 304500 = 3.045,00 lei), luat doar din obiectul
+ * al cărui `price` e prețul din JSON-LD (`listPriceFrom`, la fel ca la celelalte magazine pe Shopify). Variantele cu
+ * prețul 0 nu se vând: dacă prima e așa, luăm cea mai ieftină cu preț.
  */
 export const mobexpert: StoreAdapter = {
   id: "mobexpert",
@@ -24,10 +25,6 @@ export const mobexpert: StoreAdapter = {
         return first?.priceBani ? first : cheapestOffer(offers);
       },
     });
-    const m = [...html.matchAll(/"price"\s*:\s*(\d+)\s*,[^{}]{0,400}?"compare_at_price"\s*:\s*(\d+)/g)].find(
-      (x) => Number(x[1]) === product.priceBani,
-    );
-    const compare = m ? Number(m[2]) : null;
-    return { ...product, listPriceBani: compare !== null && compare > product.priceBani ? compare : null };
+    return { ...product, listPriceBani: listPriceFrom("shopify", html, product.priceBani) };
   },
 };

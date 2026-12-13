@@ -44,6 +44,8 @@ const router = createBrowserRouter([
           return { element: <RequireAuth><Profile /></RequireAuth> };
         },
       },
+      // Starea magazinelor, pentru noi: cere tokenul de admin, nu e legată din meniu.
+      { path: "admin", lazy: async () => ({ Component: (await import("@/routes/Admin")).Admin }) },
       { path: "stare-produse", lazy: async () => ({ Component: (await import("@/routes/ConditionGuide")).ConditionGuide }) },
       { path: "conectare", element: <Login /> },
       { path: "cont-nou", element: <Register /> },

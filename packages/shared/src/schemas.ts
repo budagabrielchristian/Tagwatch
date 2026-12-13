@@ -10,7 +10,7 @@ export const StoreCode = z.enum([
   "altex", "amazon", "forit", "carrefour", "elefant", "notino", "aboutyou", "epantofi", "jysk", "ozone", "f64", "mobexpert",
   // Magazinele „simple” (simple-stores.ts), aceleași coduri în aceeași ordine.
   "hornbach", "bonami", "okian", "flip", "technomani", "tefal", "springfarma", "animax", "autobon",
-  "hamza", "teilor", "daar", "lensa", "mac", "obsentum",
+  "hamza", "teilor", "daar", "lensa", "mac", "obsentum", "lidl", "motivi",
 ]);
 export type StoreCode = z.infer<typeof StoreCode>;
 // Fiecare magazin simplu trebuie să aibă cod aici; altfel tipul de mai jos nu se compilează.
@@ -66,7 +66,7 @@ export const STORE_DATA: Record<StoreCode, { listPrice: boolean; stock: boolean 
   f64: { listPrice: true, stock: true },
   mobexpert: { listPrice: true, stock: true },
   // Magazinele simple: prețul tăiat și stocul doar unde pagina le spune.
-  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, { listPrice: s.listPrice, stock: s.stock }])) as Record<SimpleStoreCode, { listPrice: boolean; stock: boolean }>),
+  ...(Object.fromEntries(SIMPLE_STORES.map((s) => [s.code, { listPrice: s.listPrice !== null, stock: s.stock }])) as Record<SimpleStoreCode, { listPrice: boolean; stock: boolean }>),
 };
 
 const Bani = z.number().int().nonnegative();

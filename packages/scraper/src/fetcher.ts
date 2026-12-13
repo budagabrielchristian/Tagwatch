@@ -1,3 +1,4 @@
+import { constants, createGunzip } from "node:zlib";
 import { ALLOW_ALL, DENY_ALL, parseRobots, type Robots } from "./robots.ts";
 
 /**
@@ -7,6 +8,54 @@ import { ALLOW_ALL, DENY_ALL, parseRobots, type Robots } from "./robots.ts";
  * - la 429, la o pagină de verificare (Cloudflare, CAPTCHA) sau la 403 se oprește pe acel magazin
  *   și reîncearcă mult mai târziu. Nu încearcă niciodată să treacă de verificare.
  */
+
+/** Cât text lăsăm să iasă dintr-o arhivă .gz, față de cât am descărcat: sitemap-urile se comprimă de 10–20 de ori. */
+const GZIP_RATIO = 10;
+/** Un sitemap are cel mult 50 MB necomprimat (protocolul sitemaps.org); nici o arhivă nu dă mai mult. */
+const MAX_GZIP_TEXT = 50 * 1024 * 1024;
+
+function concat(chunks: Uint8Array[], total: number): Uint8Array {
+  const buf = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    buf.set(c, at);
+    at += c.length;
+  }
+  return buf;
+}
+
+/**
+ * Textul răspunsului. Unele sitemap-uri vin ca arhive `.gz` (fără `Content-Encoding`, deci `fetch` nu le dezarhivează):
+ * le recunoaștem după primii doi octeți și le dezarhivăm, cel mult `maxText` octeți.
+ */
+export async function decodeBody(buf: Uint8Array, maxText: number): Promise<string> {
+  const gzip = buf[0] === 0x1f && buf[1] === 0x8b;
+  return new TextDecoder("utf-8").decode(gzip ? await gunzipUpTo(buf, maxText) : buf);
+}
+
+function gunzipUpTo(buf: Uint8Array, cap: number): Promise<Uint8Array> {
+  return new Promise((resolve) => {
+    // Z_SYNC_FLUSH: o arhivă tăiată (citită parțial) dă tot ce are, în loc de eroare.
+    const gz = createGunzip({ finishFlush: constants.Z_SYNC_FLUSH });
+    const out: Uint8Array[] = [];
+    let size = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      gz.destroy();
+      resolve(concat(out, size).subarray(0, Math.min(size, cap)));
+    };
+    gz.on("data", (c: Uint8Array) => {
+      out.push(c);
+      size += c.length;
+      if (size >= cap) finish();
+    });
+    gz.on("end", finish);
+    gz.on("error", finish);
+    gz.end(buf);
+  });
+}
 
 export const DEFAULT_USER_AGENT = "TagwatchBot/0.1 (+https://github.com/budagabrielchristian/Tagwatch)";
 
@@ -242,13 +291,8 @@ export class PoliteFetcher {
       total += value.length;
     }
     await reader.cancel().catch(() => {});
-    const buf = new Uint8Array(total);
-    let at = 0;
-    for (const c of chunks) {
-      buf.set(c, at);
-      at += c.length;
-    }
-    return new TextDecoder("utf-8").decode(buf);
+    // Dintr-o arhivă .gz trunchiată păstrăm ce s-a putut dezarhiva (cel mult de GZIP_RATIO ori cât am descărcat).
+    return decodeBody(concat(chunks, total), Math.min(GZIP_RATIO * limit, MAX_GZIP_TEXT));
   }
 
   private async readBody(res: Response): Promise<string> {
@@ -259,7 +303,7 @@ export class PoliteFetcher {
     }
     const buf = await res.arrayBuffer();
     if (buf.byteLength > this.o.maxBytes) throw new Error(`Pagina e prea mare (${buf.byteLength} octeți)`);
-    return new TextDecoder("utf-8").decode(buf);
+    return decodeBody(new Uint8Array(buf), Math.min(GZIP_RATIO * this.o.maxBytes, MAX_GZIP_TEXT));
   }
 
   private robotsFor(origin: string): Promise<Robots> {

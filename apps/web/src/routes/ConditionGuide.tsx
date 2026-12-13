@@ -27,7 +27,7 @@ export function ConditionGuide() {
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <header>
         <h1 className="text-[28px] font-medium leading-tight tracking-[-0.03em] text-ink sm:text-4xl">Nou, resigilat sau recondiționat</h1>
-        <p className="mt-3 text-[15px] leading-6 text-ink-2">
+        <p className="mt-3 text-body leading-6 text-ink-2">
           Un produs folosit costă mai puțin fiindcă e folosit, nu fiindcă e redus. De aceea îl marcăm peste tot, iar eticheta
           „cel mai mic preț” o primesc doar produsele noi.
         </p>
@@ -36,7 +36,7 @@ export function ConditionGuide() {
         <Terms items={CONDITIONS} />
       </Section>
       <Section title="Stările de la Flip">
-        <p className="mb-4 text-[15px] leading-6 text-ink-2">
+        <p className="mb-4 text-body leading-6 text-ink-2">
           Flip vinde același dispozitiv în mai multe stări. Diferența e doar la aspect: magazinul spune că toate funcționează la
           fel. Fiecare stare are prețul ei, așa că o alegi pe cea pe care o urmărești.
         </p>
@@ -44,7 +44,7 @@ export function ConditionGuide() {
       </Section>
       <Section title="Ce să verifici înainte să cumperi">
         <Terms items={CHECKS} />
-        <p className="mt-4 text-[13px] text-ink-2">Condițiile exacte sunt cele de pe pagina magazinului. Aici nu dăm sfaturi juridice.</p>
+        <p className="mt-4 text-meta text-ink-2">Condițiile exacte sunt cele de pe pagina magazinului. Aici nu dăm sfaturi juridice.</p>
       </Section>
     </div>
   );
@@ -52,7 +52,7 @@ export function ConditionGuide() {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-[20px] border border-line bg-surface p-5 sm:p-6">
+    <section className="rounded-lg border border-line bg-surface p-5 sm:p-6">
       <h2 className="mb-4 text-lg font-medium tracking-[-0.02em] text-ink">{title}</h2>
       {children}
     </section>
@@ -64,8 +64,8 @@ function Terms({ items }: { items: [string, string][] }) {
     <dl className="flex flex-col gap-4">
       {items.map(([term, text]) => (
         <div key={term} className="grid gap-x-6 gap-y-1 sm:grid-cols-[9rem_1fr]">
-          <dt className="text-[15px] font-medium text-ink">{term}</dt>
-          <dd className="text-[15px] leading-6 text-ink-2">{text}</dd>
+          <dt className="text-body font-medium text-ink">{term}</dt>
+          <dd className="text-body leading-6 text-ink-2">{text}</dd>
         </div>
       ))}
     </dl>

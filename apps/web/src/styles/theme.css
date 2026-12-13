@@ -15,7 +15,8 @@
   --c-surface-2: #1d212b;
   --c-line: #252a36;
   --c-line-strong: #363d4d;
-  --c-ink: #ffffff;
+  /* Alb ușor rece, nu alb pur: textul lung obosește mai puțin pe fundalul închis. */
+  --c-ink: #eef0f5;
   --c-ink-2: #9aa1b2;
   --c-on-ink: #0b0d12;
   /* Umplutura butoanelor (alb pe ea: 5:1) și varianta deschisă pentru text și linkuri pe fundalul închis. */
@@ -75,6 +76,16 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 20px;
+
+  /* Patru mărimi de text, folosite peste tot în loc de valori bătute de mână. */
+  --text-meta: 13px;
+  --text-meta--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-lead: 17px;
+  --text-lead--line-height: 28px;
+  --text-figure: 22px;
+  --text-figure--line-height: 28px;
 
   /* Slow in, slow out: aceleași curbe ca în src/motion/tokens.ts. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -171,24 +182,6 @@
   background: radial-gradient(closest-side, color-mix(in oklab, var(--f-4) 32%, transparent), transparent);
   --blob-anim: blob-d 12s;
 }
-/*
- * Banda cu magazine din josul paginii (StoreStrip): lista e de două ori, iar banda se mută cu o jumătate,
- * de la stânga la dreapta. Marginile se estompează. Se oprește sub mouse; cu mișcare redusă stă pe loc.
- */
-.store-strip {
-  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
-}
-.store-strip-track {
-  animation: store-strip 60s linear infinite;
-}
-.store-strip:hover .store-strip-track {
-  animation-play-state: paused;
-}
-@keyframes store-strip {
-  from { transform: translateX(-50%); }
-  to { transform: translateX(0); }
-}
-
 @keyframes blob-a { to { transform: translate(28%, 22%) scale(1.15); } }
 @keyframes blob-b { to { transform: translate(-30%, 26%) scale(0.9); } }
 @keyframes blob-c { to { transform: translate(-26%, -18%) scale(1.2); } }

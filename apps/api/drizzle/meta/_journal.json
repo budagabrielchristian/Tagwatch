@@ -92,6 +92,20 @@
       "when": 1797089376716,
       "tag": "0012_sold_out_price",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797165398937,
+      "tag": "0013_new_stores_lidl_motivi",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797167344786,
+      "tag": "0014_store_checks",
+      "breakpoints": true
     }
   ]
 }
