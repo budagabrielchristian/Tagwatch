@@ -221,6 +221,8 @@ export const SearchResult = z.object({
   imageUrl: z.string().nullable(),
   /** Mărimile, când produsul are; utilizatorul alege una înainte să-l urmărească. */
   variants: z.array(ProductVariant).optional(),
+  /** Mărimile scrise în nume, când nu se alege una anume („Papuci damă 36 41”): doar pentru filtrul de mărime. */
+  sizes: z.array(z.string()).optional(),
   /** Pentru filtrele paginii de căutare; null când nu le știm. */
   category: z.string().nullable(),
   /** Marca, când o recunoaștem în nume. */

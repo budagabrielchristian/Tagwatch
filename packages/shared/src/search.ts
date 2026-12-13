@@ -3,6 +3,8 @@
  * și potrivirea aceluiași model la alte magazine. Totul pe text, fără să citim prețuri.
  */
 
+import { sizeInQuery, sizeInTitle, type QuerySize, type TitleSize } from "./sizes";
+
 /** Litere mici, fără diacritice. */
 export const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
 
@@ -27,10 +29,12 @@ export const KINDS: { kind: string; words: string[]; generic?: string[] }[] = [
   {
     kind: "Încălțăminte",
     words: [
-      "incaltaminte", "pantof", "adidas", "sneaker", "shoe", "ghete", "gheata", "cizm", "sandal", "papuc",
-      "bocanc", "espadril", "mocasin", "balerin", "tenisi$", "slapi", "boots", "trainers", "footwear",
+      // „Adidași” e tipul, „Adidas” e marca (și de parfumuri, și de ghiozdane).
+      "incaltaminte", "pantof", "adidasi", "sneaker", "shoe", "ghete", "ghetut", "gheata", "cizm", "sandal", "papuc",
+      "bocanc", "botine", "botosi", "botosei", "saboti", "espadril", "mocasin", "balerini", "tenisi$", "slapi", "boots",
+      "trainers", "footwear",
     ],
-    generic: ["incaltaminte", "shoe", "sneaker", "trainers", "footwear", "adidas"],
+    generic: ["incaltaminte", "shoe", "sneaker", "trainers", "footwear", "adidasi"],
   },
   {
     kind: "Haine",
@@ -90,6 +94,8 @@ const TRANSLATE: Record<string, string[]> = {
   mens: ["barbati", "men"],
   women: ["femei", "dama", "women"],
   womens: ["femei", "dama", "women"],
+  dama: ["dama", "femei"],
+  femei: ["femei", "dama"],
   kids: ["copii", "kids"],
   wireless: ["wireless", "fara fir", "bluetooth"],
   bag: ["geant", "rucsac", "bag"],
@@ -119,6 +125,9 @@ const TRANSLATE: Record<string, string[]> = {
   hoodie: ["hanorac", "hoodie"],
   fridge: ["frigider", "fridge"],
   vacuum: ["aspirator", "vacuum"],
+  // Ozone le spune tuturor „Încălțăminte”, oricum le-ar căuta omul.
+  pantofi: ["pantof", "incaltaminte"],
+  pantof: ["pantof", "incaltaminte"],
   boots: ["ghete", "gheata", "cizm", "bocanc", "boots"],
   sandals: ["sandal"],
   slippers: ["papuc", "slapi"],
@@ -148,10 +157,20 @@ function keyMatches(word: string, key: string): boolean {
 
 const isAccessory = (word: string) => word.endsWith("glass") || KINDS[0]!.words.some((k) => keyMatches(word, k));
 
+/** Cărțile în engleză își scriu legătura în nume: „A pocket guide to New Balance hardback” nu e un pantof. */
+const BOOK = /^(hardback|paperback|hardcover|softcover|memoir|memoriile)$/;
+
+/** Modele cunoscute de pantofi, scrise fără „pantofi”: „Adidas Samba OG”, „Nike Air Max 90”. */
+const SHOE_LINE =
+  / (air ?max|air ?force|air ?zoom|air ?jordan|jordan \d|samba|gazelle|superstar|stan ?smith|ultra ?boost|nmd|chuck taylor|old skool|sk8|gel (nimbus|kayano|cumulus|sonoma|lyte|resolution))/;
+const SHOE_BRAND = /^(nike|adidas|puma|reebok|converse|vans|asics|jordan)$/;
+
 /** Tipul unui produs după nume (primele cuvinte), sau null când nu-l recunoaștem. */
 export function kindOf(title: string): string | null {
   const w = words(title);
-  const head = w.slice(0, 4);
+  if (w.some((x) => BOOK.test(x))) return "Cărți";
+  // „Regatul de gheață” și „cuburi de gheață” nu sunt ghete.
+  const head = w.slice(0, 4).filter((x, i) => !(x === "gheata" && w[i - 1] === "de"));
   // Accesoriile se anunță în primele cuvinte („Husă…”, „Clear case…”, „Lenovo 15.6 inch laptop sleeve”).
   if (w.slice(0, 6).some(isAccessory)) return "Accesorii";
   if (looksLikePhone(w)) return "Telefoane";
@@ -162,6 +181,7 @@ export function kindOf(title: string): string | null {
   for (const { kind, words: keys } of KINDS.slice(1)) {
     if (keys.some((k) => k.includes(" ") && text.includes(` ${k}`))) return kind;
   }
+  if (w.some((x) => SHOE_BRAND.test(x)) && SHOE_LINE.test(text)) return "Încălțăminte";
   return null;
 }
 
@@ -185,17 +205,45 @@ const BRANDS = new Set(
   lego hasbro mattel playmobil bosch makita dewalt stanley karcher dyson rowenta tefal braun gorenje whirlpool
   beko arctic electrolux delonghi krups nespresso philips garmin fitbit amazfit casio fossil guess tommy hilfiger
   levis zara calvin klein michael kors swarovski pandora ikea nintendo playstation xbox canon nikon fujifilm gopro
-  dji instax thule samsonite insta360 str8`.split(/\s+/).filter(Boolean),
+  dji instax thule samsonite insta360 str8
+  saucony joma merrell hoka mizuno ellesse birkenstock crocs mayoral northwave moschino prada trussardi hummel kangaroos
+  primigi lacoste superfit tamaris rieker roccobarocco umbro`.split(/\s+/).filter(Boolean),
 );
 
-const BRAND_NAMES: Record<string, string> = { hp: "HP", lg: "LG", jbl: "JBL", msi: "MSI", tcl: "TCL", dji: "DJI" };
+const BRAND_NAMES: Record<string, string> = { hp: "HP", lg: "LG", jbl: "JBL", msi: "MSI", tcl: "TCL", dji: "DJI", roccobarocco: "RoccoBarocco" };
+
+/** Mărcile din mai multe cuvinte, cum apar în nume fără semne, și cum le scriem. */
+const BRAND_PHRASES: [string, string][] = [
+  ["new balance", "New Balance"],
+  ["under armour", "Under Armour"],
+  ["north face", "The North Face"],
+  ["love moschino", "Love Moschino"],
+  ["u s polo", "U.S. Polo Assn."],
+  ["us polo", "U.S. Polo Assn."],
+  ["steve madden", "Steve Madden"],
+  ["calvin klein", "Calvin Klein"],
+  ["michael kors", "Michael Kors"],
+  ["tommy hilfiger", "Tommy Hilfiger"],
+];
+
+/** Mărci al căror nume înseamnă și altceva (Columbia Records, mașinuțe Carrera, „on”): doar la pantofi și haine. */
+const FASHION_ONLY = new Set(["columbia", "carrera", "brooks", "altra", "salomon", "diadora", "champion", "on"]);
+const FASHION_KINDS = new Set<string | null>(["Încălțăminte", "Haine"]);
 
 /** Marca produsului, când o recunoaștem în nume („Pantofi sport Nike Air” → „Nike”). */
 export function brandOf(title: string): string | null {
-  const b = words(title).find((w) => BRANDS.has(w));
+  const w = words(title);
+  const text = ` ${w.join(" ")} `;
+  const phrase = BRAND_PHRASES.find(([p]) => text.includes(` ${p} `));
+  if (phrase) return phrase[1];
+  const b = w.find((x) => BRANDS.has(x)) ?? (FASHION_KINDS.has(kindOf(title)) ? w.find((x) => FASHION_ONLY.has(x)) : undefined);
   if (!b) return null;
   return BRAND_NAMES[b] ?? b[0]!.toUpperCase() + b.slice(1);
 }
+
+/** Mărci de pantofi și haine: lângă ele, un număr la sfârșitul căutării poate fi mărimea („nike 42”). */
+const FASHION_BRAND =
+  / (nike|adidas|puma|reebok|skechers|converse|vans|fila|asics|kappa|geox|ecco|clarks|timberland|saucony|joma|merrell|hoka|mizuno|ellesse|crocs|birkenstock|brooks|salomon|new balance|under armour|north face) /;
 
 /** Un termen al căutării: ce variante caută și dacă e obligatoriu. */
 export interface QueryTerm {
@@ -214,30 +262,76 @@ export interface ParsedQuery {
   condition: "refurbished" | "open_box" | null;
   /** Căutarea e chiar despre accesorii („husă s25”), deci nu le trimitem la coadă. */
   accessories: boolean;
+  /** Tipul de produs despre care e căutarea („pantofi nike” → încălțăminte), când îl spune. */
+  about: string | null;
+  /** Căutarea numește o marcă: atunci cărțile despre ea merg la coadă. */
+  brand: boolean;
+  /** Marca e una de pantofi și haine. */
+  fashion: boolean;
+  /** Mărimea cerută („marimea 42”); nu e un cuvânt care trebuie să apară în nume. */
+  size: QuerySize | null;
+  /** Cere pantofi de purtat la sport sau pe stradă („adidași”, „sneakers”), nu cizme sau papuci. */
+  sneakers: boolean;
 }
+
+const SNEAKERS = /^(adidasi|sneaker|trainers)/;
+const SNEAKER_TITLE = /^(adidasi|sneaker|sport|alergare|running|trail|tenisi|trainers)/;
+const NOT_SNEAKERS = /^(cizm|papuc|sandal|slapi|ghete|botin|bocanc|balerini|mocasin|boots|botos|saboti|espadril)/;
 
 /** Desface textul căutat în termeni, cu sinonime și rădăcini. */
 export function parseQuery(q: string): ParsedQuery {
-  const { rest, condition } = conditionInQuery(words(q));
+  const raw = words(q);
+  const text = ` ${raw.join(" ")} `;
+  const shoes = raw.some((w) => KINDS.find((k) => k.kind === "Încălțăminte")!.words.some((key) => keyMatches(w, key)));
+  const sized = sizeInQuery(q, shoes, FASHION_BRAND.test(text));
+  const { rest, condition } = conditionInQuery(words(sized.rest));
   const terms: QueryTerm[] = [];
-  for (const w of rest.slice(0, 8)) {
+  const list = rest.slice(0, 8);
+  for (let i = 0; i < list.length; i++) {
+    const w = list[i]!;
+    // „New Balance” se caută ca un singur nume: separat, „new” și „balance” aduc jumătate din cărțile în engleză.
+    const phrase = BRAND_PHRASES.find(([p]) => `${list.slice(i).join(" ")} `.startsWith(`${p} `))?.[0];
+    if (phrase) {
+      terms.push({ word: phrase, alts: [phrase], kind: null });
+      i += phrase.split(" ").length - 1;
+      continue;
+    }
     if (w.length < 2 && !/\d/.test(w)) continue;
+    if (w === "adidas") {
+      terms.push({ word: w, alts: ["adidas$"], kind: null });
+      continue;
+    }
     // Un cuvânt general de tip („telefon”, „shoes”, „mobilă”) caută tot tipul; unul anume („canapele”, „căști”)
     // rămâne obligatoriu, cu rădăcina și traducerea lui.
-    const st = stem(w);
+    // „Adidași” nu e „Adidas”, iar „teniși” nu e „tenis”.
+    const st = /^(adidasi|tenisi)/.test(w) ? w.slice(0, w[0] === "a" ? 7 : 6) : stem(w);
     const generic = (key: string) => keyMatches(w, key) || (st.length >= 4 && !/[ $]/.test(key) && key.startsWith(st));
     const entry = KINDS.find((k) => k.generic?.some(generic));
     const kind = entry?.kind ?? null;
     const alts = new Set<string>([st]);
     for (const t of TRANSLATE[w] ?? []) alts.add(t);
     if (entry) for (const key of entry.words) if (!key.includes(" ")) alts.add(key);
-    terms.push({ word: w, alts: [...alts], kind });
+    // „shoe” prinde și „shoes”: fiecare variantă în plus e încă o căutare în index.
+    const keys = [...alts].filter((a) => ![...alts].some((b) => b !== a && !b.endsWith("$") && a.startsWith(b)));
+    terms.push({ word: w, alts: keys, kind });
   }
   const accessories = terms.some((t) => isAccessory(t.word) || isAccessory(stem(t.word)));
   // Cuvintele generale de tip sunt obligatorii doar când nu e nimic altceva („telefoane”, „shoes”).
   const plain = terms.filter((t) => !t.kind);
   const required = plain.length ? plain : terms;
-  return { terms, required, condition, accessories };
+  // „shoes” ajunge la tip prin cuvintele generale; „pantofi” sau „ghete” rămân cuvinte obligatorii, dar spun și ele tipul.
+  const about = terms.find((t) => t.kind)?.kind ?? (shoes ? "Încălțăminte" : null);
+  return {
+    terms,
+    required,
+    condition,
+    accessories,
+    about,
+    brand: brandOf(q) != null || FASHION_BRAND.test(text),
+    fashion: FASHION_BRAND.test(text),
+    size: sized.size,
+    sneakers: raw.some((w) => SNEAKERS.test(w)),
+  };
 }
 
 /** Scoate din căutare cuvintele despre stare: ele aleg produsele după stare, nu după nume. */
@@ -258,13 +352,33 @@ function conditionInQuery(all: string[]): { rest: string[]; condition: ParsedQue
  * Cât de bine se potrivește un nume cu căutarea; mai mare e mai bun, 0 = nu se potrivește.
  * Cuvintele întregi bat începuturile („nike” înaintea lui „nikel”), tipul cerut urcă, accesoriile coboară.
  */
-export function scoreTitle(title: string, q: ParsedQuery): number {
+export function scoreTitle(
+  title: string,
+  q: ParsedQuery,
+  /** Ce știm deja despre produs: tipul (Okian vinde doar cărți) și mărimile din nume. */
+  known: { kind: string | null; size: TitleSize | null } = { kind: kindOf(title), size: sizeInTitle(title, kindOf(title)) },
+): number {
   const w = words(title);
   if (!w.length) return 0;
-  const kind = kindOf(title);
+  const kind = known.kind;
+  const text = ` ${w.join(" ")} `;
+  // Cine caută pantofi nu caută o carte cu „shoes” în titlu, oricât de bine s-ar potrivi numele.
+  if (kind === "Cărți" && q.about && q.about !== "Cărți") return 0;
   let score = 0;
+  // La un cuvânt general de încălțăminte sau haine („adidași bărbați”), alt tip cunoscut nu are ce căuta.
+  if (q.about === "Încălțăminte" && kind && kind !== q.about && kind !== "Accesorii") return 0;
+  if (kind === "Cărți" && q.brand) score -= 8;
+  // Doar o marcă de pantofi („adidas”): pantofii și hainele înaintea gelurilor de duș.
+  if (q.fashion && !q.about) score += kind === "Încălțăminte" ? 4 : kind === "Haine" ? 2 : 0;
+  if (q.size) {
+    const s = sizeScore(q.size, w, kind, known.size);
+    if (s == null) return 0;
+    score += s;
+  }
+  if (q.sneakers) score += w.some((x) => SNEAKER_TITLE.test(x)) ? 6 : w.some((x) => NOT_SNEAKERS.test(x)) ? -8 : 0;
   for (const t of q.terms) {
-    const exact = w.some((x) => x === t.word || t.alts.some((a) => x === a.replace("$", "")));
+    const has = (a: string) => a.includes(" ") && text.includes(` ${a}`);
+    const exact = t.alts.some(has) || w.some((x) => x === t.word || t.alts.some((a) => x === a.replace("$", "")));
     const prefix = exact || w.some((x) => t.alts.some((a) => keyMatches(x, a)));
     if (t.kind) {
       if (kind === t.kind) score += 12;
@@ -281,6 +395,18 @@ export function scoreTitle(title: string, q: ParsedQuery): number {
   const first = q.terms.find((t) => !t.kind);
   if (first && w.slice(0, 2).some((x) => x === first.word || first.alts.some((a) => keyMatches(x, a)))) score += 3;
   return score - title.length / 40;
+}
+
+/** Cât urcă sau coboară un produs la mărimea cerută; null = sigur n-o are. */
+function sizeScore(size: QuerySize, w: string[], kind: string | null, own: TitleSize | null): number | null {
+  if (own?.sizes.includes(size.label)) return 8;
+  // Numărul poate fi modelul („Gel Nimbus 26”), nu mărimea.
+  if (!size.sure && w.includes(size.label)) return 5;
+  if (!size.sure) return null;
+  // O mărime britanică nu se compară cu una europeană: n-o putem exclude, dar nici n-o promitem.
+  const unit = (s: string) => s.match(/(UK|US)$/)?.[1] ?? "EU";
+  if (own && own.sizes.some((s) => unit(s) === unit(size.label))) return null;
+  return kind === "Încălțăminte" || kind === "Haine" || kind === null ? -6 : null;
 }
 
 // ——— Același produs la alte magazine ———

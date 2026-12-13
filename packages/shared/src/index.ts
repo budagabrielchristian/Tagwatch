@@ -5,4 +5,6 @@ export * from "./url";
 export * from "./image";
 export * from "./simple-stores";
 export * from "./search";
+export * from "./sizes";
+export * from "./titles";
 export * from "./condition";

@@ -40,6 +40,17 @@ describe("filtrele paginii de căutare", () => {
     expect(applyFilters(rows, { ...base, priced: true }).map((r) => r.externalId)).toEqual(["1"]);
   });
 
+  it("mărimea din nume: mărimi cu pagina lor sau un interval", () => {
+    const v = (label: string) => ({ label, url: `https://www.forit.ro/x-${label}-bp1`, priceBani: null, inStock: null });
+    const rows = [
+      { ...shoesRow, externalId: "1", variants: [v("42"), v("43")] },
+      { ...shoesRow, externalId: "2", sizes: ["36", "37", "38"] },
+      { ...shoesRow, externalId: "3" },
+    ];
+    expect(applyFilters(rows, { ...base, sizes: ["shoes:42"] }).map((r) => r.externalId)).toEqual(["1"]);
+    expect(applyFilters(rows, { ...base, sizes: ["shoes:37"] }).map((r) => r.externalId)).toEqual(["2"]);
+  });
+
   const shoes = searchCatalog("sneakers", [], null);
 
   it("mărimea păstrează doar produsele care o au și nu e epuizată", () => {

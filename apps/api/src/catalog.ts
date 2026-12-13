@@ -7,7 +7,7 @@ import {
   STORES,
   type StoreAdapter,
 } from "@tagwatch/scraper";
-import { parseProductUrl, titleFromUrl, type StoreCode } from "@tagwatch/shared";
+import { losesLetters, parseProductUrl, repairTitle, titleFromUrl, type StoreCode } from "@tagwatch/shared";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db/index.ts";
 import { catalogItems, catalogRuns } from "./db/schema.ts";
@@ -293,7 +293,8 @@ export class CatalogIndexer {
             continue;
           }
           const existing = known.get(id);
-          const linkTitle = entry.title ? null : titleFromUrl(entry.url, 200);
+          const rawTitle = entry.title ? null : titleFromUrl(entry.url, 200);
+          const linkTitle = rawTitle && repairTitle(store, rawTitle);
           // Un produs nou fără nume (nici în sitemap, nici în link, ex. doar un cod) nu intră în catalog.
           if (!existing && !entry.title && !linkTitle) continue;
           seen.add(id);
@@ -313,7 +314,8 @@ export class CatalogIndexer {
             // Un nume făcut din link nu înlocuiește unul mai bun salvat; o poză lipsă nu o șterge pe cea salvată.
             // Excepție: linkul s-a schimbat (alt slug), deci și numele făcut din el.
             const urlChanged = hash(parsed.canonicalUrl) !== existing.url;
-            const title = entry.title ?? (urlChanged ? linkTitle : null);
+            // La Ozone și Carrefour numele vin doar din link: se rescriu când învățăm să reparăm alte cuvinte.
+            const title = entry.title ?? (urlChanged || losesLetters(store) ? linkTitle : null);
             const change = {
               id,
               url: urlChanged ? parsed.canonicalUrl : undefined,

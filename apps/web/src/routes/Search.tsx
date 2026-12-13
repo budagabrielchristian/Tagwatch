@@ -1,4 +1,5 @@
 import {
+  compareSizes,
   CONDITION_LABEL,
   CONDITIONS,
   needsGrade,
@@ -81,6 +82,12 @@ function matchingVariants(r: SearchResult, sizes: string[]) {
   return r.variants.filter((v) => wanted.includes(v.label) && v.inStock !== false);
 }
 
+/** Are una dintre mărimile alese, ca variantă sau scrisă în nume („36 41”)? */
+function hasSize(r: SearchResult, sizes: string[]) {
+  const kind = sizeKindFor(r.category);
+  return matchingVariants(r, sizes).length > 0 || Boolean(kind && r.sizes?.some((s) => sizes.includes(`${kind}:${s}`)));
+}
+
 /** Prețul de afișat: al mărimii alese, dacă e una, altfel al produsului. */
 function effectivePrice(r: SearchResult, sizes: string[]): number | null {
   const m = matchingVariants(r, sizes).map((v) => v.priceBani).filter((p): p is number => p != null);
@@ -101,7 +108,7 @@ export function applyFilters(results: SearchResult[], f: Filters): SearchResult[
     if (f.stores.length && !f.stores.includes(r.store)) return false;
     if (f.priced && r.priceBani == null && r.lastPriceBani == null) return false;
     if (f.colors.length && !f.colors.includes(r.color ?? "")) return false;
-    if (f.sizes.length && matchingVariants(r, f.sizes).length === 0) return false;
+    if (f.sizes.length && !hasSize(r, f.sizes)) return false;
     if (f.discounted && discountOf(r) == null) return false;
     const price = effectivePrice(r, f.sizes);
     // Intervalul de preț e în lei; produsele în euro (Amazon) nu se compară cu el.
@@ -286,7 +293,7 @@ function SizeKindsIn(results: SearchResult[]): SizeKind[] {
   const kinds = new Set<SizeKind>();
   for (const r of results) {
     const k = sizeKindFor(r.category);
-    if (k && r.variants?.length) kinds.add(k);
+    if (k && (r.variants?.length || r.sizes?.length)) kinds.add(k);
   }
   return (["shoes", "clothes", "jeans"] as const).filter((k) => kinds.has(k));
 }
@@ -315,9 +322,16 @@ function FilterPanel({
   const stores = facet(all, (r) => r.store);
   const colors = facet(all, (r) => r.color);
   const sizesIn = (kind: SizeKind) => {
-    const present = new Set(all.filter((r) => sizeKindFor(r.category) === kind).flatMap((r) => r.variants?.map((v) => v.label) ?? []));
-    return SIZE_OPTIONS[kind].sizes.filter((s) => present.has(s));
+    const present = new Set(
+      all.filter((r) => sizeKindFor(r.category) === kind).flatMap((r) => [...(r.variants?.map((v) => v.label) ?? []), ...(r.sizes ?? [])]),
+    );
+    // Întâi mărimile obișnuite; jumătățile, cele de copii și cele UK sau US, la cerere (ori când sunt deja alese).
+    const usual = SIZE_OPTIONS[kind].sizes.filter((s) => present.has(s));
+    const others = [...present].filter((s) => !usual.includes(s));
+    const shown = showSizes || !usual.length ? [...present] : [...usual, ...others.filter((s) => f.sizes.includes(`${kind}:${s}`))];
+    return { shown: shown.sort(compareSizes), hidden: usual.length ? others.length : 0 };
   };
+  const [showSizes, setShowSizes] = useState(false);
   const [showBrands, setShowBrands] = useState(false);
   const usingMine = mySizes.length > 0 && mySizes.every((s) => f.sizes.includes(s)) && f.sizes.length === mySizes.length;
 
@@ -396,7 +410,7 @@ function FilterPanel({
             <div key={kind} role="group" aria-label={`Mărime, ${SIZE_OPTIONS[kind].name.toLowerCase()}`}>
               <p className="mb-1.5 text-meta text-ink-2">{SIZE_OPTIONS[kind].name}</p>
               <div className="flex flex-wrap gap-1.5">
-                {sizesIn(kind).map((s) => {
+                {sizesIn(kind).shown.map((s) => {
                   const value = `${kind}:${s}`;
                   const on = f.sizes.includes(value);
                   return (
@@ -417,7 +431,17 @@ function FilterPanel({
               </div>
             </div>
           ))}
-          <p className="text-meta text-ink-2">Arătăm produsele care au mărima aleasă și nu e epuizată.</p>
+          {kinds.some((k) => sizesIn(k).hidden > 0) && (
+            <button
+              type="button"
+              aria-expanded={showSizes}
+              onClick={() => setShowSizes((v) => !v)}
+              className="w-fit text-sm text-link underline-offset-4 hover:underline"
+            >
+              {showSizes ? "Mai puține mărimi" : "Toate mărimile"}
+            </button>
+          )}
+          <p className="text-meta text-ink-2">Arătăm produsele care au mărimea aleasă, fără cele epuizate.</p>
         </Group>
       )}
 
@@ -568,14 +592,18 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
   // Cu o singură mărime aleasă în filtre, butonul o urmărește direct.
   const direct = matching.length === 1 ? matching[0]! : null;
   const directKey = direct ? sizeKey(direct.url) : null;
-  const openId = trackedId ?? (directKey ? tracked.get(directKey) : undefined);
+  // Fiecare mărime e o pagină separată la magazin (Elefant, Forit): cardul e al tuturor, nu al celei din link.
+  const ownPages = new Set(variants.map((v) => sizeKey(v.url)));
+  const grouped = ownPages.size > 1 && ownPages.has(productKey(r));
+  const openId = directKey && grouped ? tracked.get(directKey) : grouped ? undefined : (trackedId ?? (directKey ? tracked.get(directKey) : undefined));
 
   // Pagina produsului se poate deschide și fără să-l urmărești.
   const view = () => {
-    if (trackedId) return navigate(`/p/${trackedId}`);
+    const known = openId ?? trackedId;
+    if (known) return navigate(`/p/${known}`);
     if (openProduct.isPending) return;
     openProduct.mutate(
-      r,
+      grouped && direct ? { ...r, url: direct.url } : r,
       { onSuccess: ({ id }) => navigate(`/p/${id}`), onError: (e) => toast.error(e.message) },
     );
   };
@@ -644,6 +672,10 @@ function ResultCard({ r, sizes, query, first = false }: { r: SearchResult; sizes
           <p className="mt-1 text-meta text-ink-2">
             {direct
               ? `${kind ? `Mărimea ${direct.label}` : direct.label}: ${direct.inStock === null ? "stoc: nu există date" : "în stoc"}`
+              : variants.length && variants.every((v) => v.inStock === null)
+                ? `${variants.length} ${kind ? "mărimi" : "variante"}: ${variants.slice(0, 6).map((v) => v.label).join(", ")}${variants.length > 6 ? "…" : ""}`
+              : !variants.length && r.sizes?.length
+                ? r.sizes.length > 1 ? `Mărimi ${r.sizes[0]}–${r.sizes.at(-1)}` : `Mărimea ${r.sizes[0]}`
               : variants.length
                 ? `${variants.length} ${kind ? "mărimi" : needsGrade(r) ? "stări" : "variante"}, ${variants.filter((v) => v.inStock !== false).length} disponibile`
                 : " "}

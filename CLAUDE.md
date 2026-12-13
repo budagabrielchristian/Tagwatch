@@ -56,6 +56,11 @@ The plan lives in `PLAN.md`, the to-do list in `README.md` ("Ce a rămas de făc
 - **Condition** (new, open box, refurbished, used) lives in `packages/shared/src/condition.ts`. Only new offers can be
   called "cel mai mic preț". On Flip people track one grade (`externalId` `<id>:<grade>`, `?shape=` in the link); the
   page without a grade can be opened but not tracked.
+- **Sizes in names** (`packages/shared/src/sizes.ts`): Elefant, Forit and Ozone sell each size as its own product. `groupSizes`
+  in `routes/products.ts` merges them into one search result with `variants`; `sizes` on a result is for filtering only.
+  Never convert UK/US sizes to EU.
+- **Ozone and Carrefour names** come from links that lost letters; `packages/shared/src/titles.ts` repairs them. After adding
+  words there, refresh those two catalogs.
 - **Migrations:** edit `apps/api/src/db/schema.ts`, then run `npx drizzle-kit generate --name <name>` in `apps/api`.
   For data or SQL-only changes, use `--custom`. Migrations run at API start.
 - **The local database runs on the server's thread.** Long queries or CPU work block every request: batch, page,

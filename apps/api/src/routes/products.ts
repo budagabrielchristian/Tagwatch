@@ -11,11 +11,14 @@ import {
   needsGrade,
   parseQuery,
   scoreTitle,
+  sizeInTitle,
   parseProductUrl,
   SIMPLE_STORES,
   type SimpleStoreCode,
   STORE_DATA,
+  compareSizes,
   titleFromUrl,
+  words,
   UpsertWatchInput,
   UserSettings,
   type Condition,
@@ -24,6 +27,7 @@ import {
   type SearchResult,
   type StoreOffer,
   type StoreCode,
+  type TitleSize,
   type UserStats,
   type Watch,
 } from "@tagwatch/shared";
@@ -54,6 +58,72 @@ function asPage(r: SearchResult): SearchResult {
     lastPriceBani: inStock.length ? null : priced.length ? Math.min(...priced.map((v) => v.priceBani!)) : r.lastPriceBani,
   };
 }
+/** Un rezultat cu potrivirea lui; `size` e mărimea din nume, când numele o spune. */
+export interface Scored {
+  r: SearchResult;
+  score: number;
+  size: TitleSize | null;
+}
+
+/**
+ * Același produs vândut câte o mărime pe pagină (Elefant, Forit, Ozone) devine un singur rezultat, cu mărimile lui:
+ * „Saucony … 42” și „Saucony … 43” → „Saucony …”, mărimile 42 și 43. Linkul rămâne al mărimii care se potrivește cel
+ * mai bine (cea cerută în căutare), iar fiecare mărime își păstrează linkul, ca să poată fi urmărită.
+ */
+export function groupSizes(found: Scored[]): Scored[] {
+  const groups = new Map<string, Scored[]>();
+  const out: Scored[][] = [];
+  for (const x of found) {
+    // Un interval („36 41”) sau un produs cu mărimile pe aceeași pagină e deja un singur rezultat.
+    if (!x.size || x.size.range || x.r.variants?.length) {
+      out.push([x]);
+      continue;
+    }
+    const key = `${x.r.store}|${x.r.condition ?? "new"}|${words(x.size.base).join(" ")}`;
+    const group = groups.get(key);
+    if (group) group.push(x);
+    else {
+      const fresh = [x];
+      groups.set(key, fresh);
+      out.push(fresh);
+    }
+  }
+  return out.map((group) => {
+    const best = group.reduce((a, b) => (b.score > a.score ? b : a));
+    // Aceeași mărime de două ori: o păstrăm pe cea cu preț.
+    const bySize = new Map<string, SearchResult>();
+    for (const { r, size } of group) {
+      const label = size?.sizes[0];
+      if (!label) continue;
+      const prev = bySize.get(label);
+      if (!prev || (prev.priceBani == null && r.priceBani != null)) bySize.set(label, r);
+    }
+    if (bySize.size < 2) return best.size && !best.r.variants?.length ? { ...best, r: { ...best.r, sizes: best.size.sizes } } : best;
+    const variants = [...bySize]
+      .sort((a, b) => compareSizes(a[0], b[0]))
+      .map(([label, r]) => ({
+        label,
+        url: r.url,
+        priceBani: r.priceBani,
+        // Preț fără stoc = epuizată; necitită = nu știm.
+        inStock: r.priceBani != null ? true : r.lastPriceBani != null ? false : null,
+      }));
+    const prices = variants.flatMap((v) => (v.priceBani == null ? [] : [v.priceBani]));
+    return {
+      ...best,
+      r: {
+        ...best.r,
+        title: best.size!.base,
+        imageUrl: best.r.imageUrl ?? group.find((x) => x.r.imageUrl)?.r.imageUrl ?? null,
+        priceBani: prices.length ? Math.min(...prices) : null,
+        lastPriceBani: prices.length ? null : best.r.lastPriceBani,
+        source: group.some((x) => x.r.source === "tracked") ? "tracked" : "catalog",
+        variants,
+      },
+    };
+  });
+}
+
 /** Câți candidați din catalog cântărim la o căutare (apoi îi ordonăm după potrivire). */
 const CANDIDATES = 2_000;
 /** Un text pus într-un `like`, cu `%`, `_` și `\\` luate ca litere. */
@@ -318,9 +388,9 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     const wanted = (c: Condition) =>
       !query.condition || (query.condition === "open_box" ? c === "open_box" : c === "refurbished" || c === "used");
     // Doar „resigilate”, fără alt cuvânt: n-avem după ce ordona numele, deci cele scurte întâi.
-    const rate = (title: string, c: Condition) => {
+    const rate = (title: string, c: Condition, known: { kind: string | null; size: TitleSize | null }) => {
       if (!wanted(c)) return 0;
-      const score = query.terms.length ? scoreTitle(title, query) : 50 - title.length / 40;
+      const score = query.terms.length ? scoreTitle(title, query, known) : 50 - title.length / 40;
       // Cele noi puțin mai sus, dacă n-a cerut anume altceva.
       return score > 0 && c !== "new" && !query.condition ? Math.max(score - 2, 0.1) : score;
     };
@@ -351,11 +421,14 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
         ? or(sql`${catalogItems.search} like ${`% ${likeSafe(a.slice(0, -1))} %`}`, sql`${catalogItems.search} like ${`% ${likeSafe(a.slice(0, -1))}`}`)
         : sql`${catalogItems.search} like ${`% ${likeSafe(a)}%`}`;
     const catalogStores = stores.length ? stores.filter((s) => LIVE_STORES.includes(s)) : [...LIVE_STORES];
+    // `|| ''` ține filtrul de magazine departe de indexul cheii primare: altfel baza îl parcurge pe tot (milioane de
+    // rânduri), deși cuvintele căutate aleg deja puține produse. „shoes” scade de la 6 secunde la 2,5.
+    const inStores = inArray(sql`(${catalogItems.store} || '')`, catalogStores);
     const inCatalog = (extra?: SQL) =>
       db
         .select()
         .from(catalogItems)
-        .where(and(...query.required.map((t) => or(...t.alts.map(wordLike))), extra, inArray(catalogItems.store, catalogStores)))
+        .where(and(...query.required.map((t) => or(...t.alts.map(wordLike))), extra, inStores))
         // Candidații cei mai scurți întâi (de obicei produsul, nu accesoriul lui); ordinea finală o dă scorul.
         .orderBy(sql`length(${catalogItems.title})`)
         .limit(CANDIDATES);
@@ -372,40 +445,53 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
             )
           : undefined;
     const kinds = query.terms.filter((t) => t.kind && !query.required.includes(t));
-    const [fromCatalog, ofKind] = await Promise.all([
+    // Mărimea cerută, cum apare în nume: „42”, „42 5” sau „425” (Forit).
+    const digits = query.size?.label.match(/^(\d{1,2})(\.5)?/);
+    const sizeLike = digits
+      ? digits[2]
+        ? or(sql`${catalogItems.search} like ${`% ${digits[1]} 5%`}`, sql`${catalogItems.search} like ${`% ${digits[1]}5%`}`)
+        : or(sql`${catalogItems.search} like ${`% ${digits[1]} %`}`, sql`${catalogItems.search} like ${`% ${digits[1]}`}`)
+      : undefined;
+    const [fromCatalog, ofKind, ofSize] = await Promise.all([
       inCatalog(ofCondition),
       // Cu un cuvânt de tip („telefon samsung”): și numele care îl conțin, ca să nu se piardă printre ceilalți candidați.
       kinds.length ? inCatalog(and(ofCondition, or(...kinds.flatMap((t) => t.alts.map(wordLike))))) : Promise.resolve([]),
+      // Cu o mărime („pantofi 42”): și numele care o au, altfel se pierd printre miile de pantofi.
+      sizeLike ? inCatalog(and(ofCondition, sizeLike)) : Promise.resolve([]),
     ]);
 
     const today = todayRo();
     const history = await historyFor(db, tracked.map((p) => p.id), addDays(today, -7));
-    type Scored = { r: SearchResult; score: number };
     const scored: Scored[] = [];
     const shown = new Set<string>();
     for (const p of tracked) {
-      const score = rate(p.title, conditionFor(p));
+      const kind = kindFor(p.store, p.title);
+      const size = sizeInTitle(p.title, kind, p.store);
+      const score = rate(p.title, conditionFor(p), { kind, size });
       if (score <= 0) continue;
       const r = asPage(asSearchResult(p, history.get(p.id)!));
       // Mai multe stări ale aceluiași dispozitiv (Flip) sunt un singur rezultat.
       if (shown.has(`${r.store}:${r.externalId}`)) continue;
       shown.add(`${r.store}:${r.externalId}`);
       // Cu preț citit: puțin mai sus decât același nume din catalog.
-      scored.push({ r: { ...r, category: r.category ?? kindFor(p.store, p.title), brand: brandOf(p.title), source: "tracked" }, score: score + 2 });
+      scored.push({ r: { ...r, category: r.category ?? kind, brand: brandOf(p.title), source: "tracked" }, score: score + 2, size });
     }
     // Același nume la același magazin (mărimi sau culori ca produse separate) apare o singură dată.
     const names = new Set(tracked.map((p) => `${p.store}|${p.title.toLowerCase()}`));
-    for (const c of [...ofKind, ...fromCatalog]) {
+    for (const c of [...ofSize, ...ofKind, ...fromCatalog]) {
       const key = `${c.store}:${c.externalId}`;
       const name = `${c.store}|${c.title.toLowerCase()}`;
       if (shown.has(key) || names.has(name)) continue;
       names.add(name);
       const condition = conditionOf(c.store, c.title);
-      const score = rate(c.title, condition);
+      const kind = kindFor(c.store, c.title);
+      const size = sizeInTitle(c.title, kind, c.store);
+      const score = rate(c.title, condition, { kind, size });
       if (score <= 0) continue;
       shown.add(key);
       scored.push({
         score,
+        size,
         r: {
           store: c.store,
           externalId: c.externalId,
@@ -414,7 +500,7 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
           priceBani: null,
           currency: c.store === "amazon" ? "EUR" : "RON",
           imageUrl: c.imageUrl,
-          category: kindFor(c.store, c.title),
+          category: kind,
           brand: brandOf(c.title),
           condition,
           color: null,
@@ -423,7 +509,7 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
         },
       });
     }
-    return scored
+    return groupSizes(scored)
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
       .map((x) => x.r);
