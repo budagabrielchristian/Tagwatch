@@ -29,9 +29,11 @@ export type { ScrapedProduct, ScraperStore, StoreAdapter } from "./types.ts";
  * itGalaxy blochează robotul nostru (403); parserul rămâne pentru când primim acces.
  * About You nu e în listă: robotului îi trimite pagina fără produs (doar meniul), deci nu-i putem citi prețul.
  * Parserul lui rămâne (`./stores/aboutyou.ts`) pentru când primim acces.
+ * epantofi nu e în listă: regulamentul lui permite informațiile despre produse doar în scop personal, altfel cu acord
+ * scris (docs/surse-scraping.md, „Doar cu acordul lor”). Parserul rămâne (`./stores/epantofi.ts`) pentru când primim acordul.
  * Ordinea nu contează: fiecare magazin recunoaște doar linkurile lui.
  */
-export const STORES: readonly StoreAdapter[] = [forit, itgalaxy, elefant, notino, carrefour, epantofi, jysk, ozone, f64, mobexpert, ...SIMPLE_ADAPTERS];
+export const STORES: readonly StoreAdapter[] = [forit, itgalaxy, elefant, notino, carrefour, jysk, ozone, f64, mobexpert, ...SIMPLE_ADAPTERS];
 
 /** Magazinul și ID-ul unui link de produs; null dacă nu e un magazin suportat. */
 export function adapterFor(url: string): { adapter: StoreAdapter; id: string } | null {

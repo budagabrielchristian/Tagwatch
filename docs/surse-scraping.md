@@ -39,7 +39,7 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 | Sportisimo | nimic relevant interzis | pagina de termeni e scurtă, nicio clauză găsită |
 | Answear | nimic relevant interzis | nicio clauză găsită |
 | About You | `/search` interzis; `/p/` permis | nicio clauză găsită |
-| epantofi (Modivo) | căutare și filtre interzise | **recitit pe 13 decembrie 2026: cere acord** (vezi secțiunea 2); roboții sunt interziși doar pentru plasarea comenzilor, dar licența conținutului e doar pentru uz personal |
+| epantofi (Modivo) | căutare și filtre interzise | **recitit pe 13 decembrie 2026: cere acord, scos din magazinele citite** (vezi secțiunea 2); roboții sunt interziși doar pentru plasarea comenzilor, dar licența conținutului e doar pentru uz personal |
 | Dr. Max | nimic relevant interzis | nicio clauză găsită; site-ul are Cloudflare (dacă cere verificare, ne oprim) |
 | JYSK | nimic relevant interzis | nicio clauză găsită |
 | f64 (foto-video) | produse permise; căutare, coș, cont interzise | nicio clauză despre roboți, copiere sau proprietate intelectuală |
@@ -53,7 +53,7 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 
 Termenii permit, dar unele magazine blochează tehnic roboții. Nu trecem de blocări; pentru ele cerem acces (allowlist), fără comision.
 
-- Merg live cu scraper-ul: Forit, Elefant, Carrefour, epantofi (de scos: termenii cer acord, vezi secțiunea 2), JYSK.
+- Merg live cu scraper-ul: Forit, Elefant, Carrefour, JYSK. epantofi mergea, dar e scos: termenii cer acord (secțiunea 2).
 - Merg live și au parser (10 decembrie 2026): Ozone, f64, Mobexpert (23 din 24 de produse citite la test; un set de haine Ozone
   cu mărimi nu are preț în date și dă eroare, nu un preț greșit). Hornbach răspunde și are JSON-LD, dar îi lipsește verificarea termenilor.
 - Instabile: Notino (a răspuns normal, apoi cu verificare anti-bot; scraper-ul se oprește singur).
@@ -134,7 +134,7 @@ Sursa listei: clasamentul Top 100 eCommerce România de la Mixtazure (ecomm.mixt
 - **Fără produs sau preț în pagină:** KIKO și BSB (site-ul românesc nu răspunde), Mobila Dalin, Farmec, Gerovital, Bath & Body Works, Il Passo, Pegas (nu răspunde).
 - **Termenii nu se găsesc** (doar din JavaScript sau lipsă din subsol): CCC, Hervis (acum Sports Direct), Born2Be, Gant, Nespresso, bonprix, Ecco.
 - **Alte note:** Aldo și Tezyo sunt ale grupului Otter (ne blochează); Mediadot e CEL (robots.txt interzice); autodoc.ro e un service auto din Cluj, nu magazinul AUTODOC; Buzz Sneakers e din grupul Sport Vision (cere acord); Skroutz e o platformă de comparare, nu un magazin.
-- **epantofi, recitit:** regulamentul (`/b/regulament`, cap. XII „Licențe”) permite folosirea conținutului „exclusiv în scopuri personale”, iar pentru alte scopuri cere „acordul prealabil, expres… în scris”. Conținutul include explicit „informații despre Produse”. Același text are Modivo (aceeași firmă). Deci epantofi trece la secțiunea 2, deși îl citim acum.
+- **epantofi, recitit:** regulamentul (`/b/regulament`, cap. XII „Licențe”) permite folosirea conținutului „exclusiv în scopuri personale”, iar pentru alte scopuri cere „acordul prealabil, expres… în scris”. Conținutul include explicit „informații despre Produse”. Același text are Modivo (aceeași firmă). Deci epantofi trece la secțiunea 2 și e scos din magazinele citite (migrarea `0015_drop_epantofi`); parserul rămâne.
 
 ### Ce citim de la fiecare
 
@@ -217,7 +217,7 @@ mărimea prin link; până atunci, prețul de acolo e „de la”.
 | Mega Image | reproducerea, chiar parțială, și chiar linkurile spre site cer acord scris |
 | LPP (Reserved, Sinsay, Cropp, House, Mohito) | interzic folosirea oricărui element al site-ului în alt scop decât o comandă sau informarea despre produse |
 | Trendyol | Termenii de utilizare (pct. 4.2) interzic explicit scraping-ul, roboții, crawlerele și data mining-ul fără acordul prealabil scris; robots.txt permite paginile de produs, dar termenii au prioritate |
-| epantofi | regulamentul (cap. XII): conținutul, inclusiv informațiile despre produse, doar în scop personal; altfel acord scris prealabil (recitit pe 13 decembrie 2026; îl citim încă, de scos) |
+| epantofi | regulamentul (cap. XII): conținutul, inclusiv informațiile despre produse, doar în scop personal; altfel acord scris prealabil (recitit pe 13 decembrie 2026; scos din magazinele citite) |
 | Modivo | același regulament ca epantofi (aceeași firmă) |
 | Secom, Nichiduța, Elvila, Litera, Nemira, Meli Melo, DyFashion, Vinimondo, Watchshop, Samsonite | folosirea fără acordul lor a oricărui element al site-ului (texte, imagini, date) se pedepsește |
 | Kalenda, Dasha, Humanitas, Curtea Veche, Polirom, Bookzone | copierea sau folosirea conținutului doar cu acord scris prealabil |

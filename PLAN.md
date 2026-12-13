@@ -21,7 +21,7 @@ Actualizat: 10 decembrie 2026.
 - Notificări: **email** (Resend sau Brevo) și **Telegram**. Deocamdată nimic nu pleacă: emailurile apar în consolă, Telegram răspunde `available: false`.
 - Teste: **Vitest** peste tot.
 
-**Magazinele s-au schimbat față de planul inițial.** eMAG interzice extragerea automată, Altex nu răspunde robotului nostru, iar Amazon dă acces doar prin API-ul de afiliați, pe care nu-l folosim. Am început cu magazinele care permit și răspund: Forit, Carrefour, Elefant, JYSK, Ozone, f64 și Mobexpert, plus Notino, About You și epantofi, mai instabile. Analiza completă e în `docs/surse-scraping.md`.
+**Magazinele s-au schimbat față de planul inițial.** eMAG interzice extragerea automată, Altex nu răspunde robotului nostru, iar Amazon dă acces doar prin API-ul de afiliați, pe care nu-l folosim. Am început cu magazinele care permit și răspund: Forit, Carrefour, Elefant, JYSK, Ozone, f64 și Mobexpert, plus Notino, mai instabil. About You (nu ne trimite produsul) și epantofi (termenii cer acord) au fost scoși, cu parserele păstrate. Analiza completă e în `docs/surse-scraping.md`.
 
 **Cel mai important lucru rămâne același:** detectarea reducerilor false are nevoie de istoric **dinainte** de reducere. Colectarea (`npm run collect`) trebuie să ruleze cât mai devreme, pe un server lăsat pornit.
 
@@ -117,7 +117,7 @@ Strategiile de extragere, în ordinea preferinței: **JSON-LD**, apoi JSON-ul de
 - **Canary zilnic:** 3 produse cunoscute pe magazin; alertă către noi când un parser pică (semn că s-a schimbat pagina).
 - **HTML-ul paginilor eșuate salvat**, ca să devină fixture după reparare.
 - **About You:** pagini fără preț în date; de verificat pe produse care se vând acum.
-- **epantofi:** cum se alege mărimea prin link (acum prețul e „de la”).
+- **epantofi** (scos, termenii cer acord): cum se alege mărimea prin link (prețul era „de la”).
 - **Altex, eMAG și ceilalți din secțiunea 2 a `docs/surse-scraping.md`:** doar cerere de acces (allowlist sau acord scris), fără comision. **Amazon:** exclus, cât timp singura cale e API-ul de afiliați. Până atunci, adăugarea răspunde „Încă nu putem citi prețurile de la …”.
 
 ---

@@ -46,7 +46,7 @@ export type ScrapeState = z.infer<typeof ScrapeState>;
  * dar adăugarea răspunde „Încă nu putem citi prețurile de la …”. Trebuie să fie aceleași cu `STORES` din scraper.
  */
 export const LIVE_STORES: readonly StoreCode[] = [
-  "carrefour", "elefant", "epantofi", "f64", "forit", "jysk", "mobexpert", "notino", "ozone",
+  "carrefour", "elefant", "f64", "forit", "jysk", "mobexpert", "notino", "ozone",
   ...SIMPLE_STORES.map((s) => s.code),
 ];
 
