@@ -57,20 +57,20 @@ export function ProductDetail() {
       <div className="flex flex-col gap-4" aria-label="Se încarcă">
         <div className="h-6 w-40 animate-pulse rounded bg-surface-2" />
         <div className="h-8 w-2/3 animate-pulse rounded bg-surface-2" />
-        <div className="h-72 animate-pulse rounded-[20px] border border-line bg-surface" />
+        <div className="h-72 animate-pulse rounded-lg border border-line bg-surface" />
       </div>
     );
   }
   if (isError && !me && error instanceof ApiError && error.status === 401) {
     return (
-      <div className="mx-auto max-w-md rounded-[20px] border border-line bg-surface p-8 text-center">
+      <div className="mx-auto max-w-md rounded-lg border border-line bg-surface p-8 text-center">
         <p className="text-lg text-ink">Produsul e într-o listă privată.</p>
-        <p className="mt-1 text-[15px] text-ink-2">
+        <p className="mt-1 text-body text-ink-2">
           Intră în cont ca să-l vezi.
         </p>
         <Link
           to={`/conectare?next=${encodeURIComponent(`/p/${id}`)}`}
-          className="mt-5 inline-flex h-11 items-center rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent"
+          className="mt-5 inline-flex h-11 items-center rounded-lg bg-accent px-4 text-body font-medium text-on-accent"
         >
           Intră în cont
         </Link>
@@ -79,7 +79,7 @@ export function ProductDetail() {
   }
   if (isError || !data) {
     return (
-      <div className="rounded-[20px] border border-line bg-surface p-8 text-center">
+      <div className="rounded-lg border border-line bg-surface p-8 text-center">
         <p className="text-sm text-ink">Nu am găsit produsul.</p>
         <Link
           to="/"
@@ -183,14 +183,14 @@ function ProductView({ product: p }: { product: Product }) {
     <div className="flex flex-col gap-6">
       <Link
         to="/"
-        className="inline-flex h-11 w-fit items-center gap-1.5 rounded-lg text-[15px] text-ink-2 transition-colors duration-150 hover:text-ink"
+        className="inline-flex h-11 w-fit items-center gap-1.5 rounded-lg text-body text-ink-2 transition-colors duration-150 hover:text-ink"
       >
         <ArrowLeft size={16} aria-hidden="true" />
         {guest ? "Prima pagină" : "Produsele mele"}
       </Link>
 
       <header className="grid items-start gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-12">
-        <div className="aspect-[4/3] overflow-hidden rounded-[20px] bg-surface-2">
+        <div className="aspect-[4/3] overflow-hidden rounded-lg bg-surface-2">
           <ProductPhoto
             src={p.imageUrl}
             large
@@ -204,7 +204,7 @@ function ProductView({ product: p }: { product: Product }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <p className="text-[13px] font-medium text-ink-2" aria-live="polite">
+          <p className="text-meta font-medium text-ink-2" aria-live="polite">
             {STORE_NAME[p.store]} ·{" "}
             {p.variant && !graded && <>{p.variant} · </>}
             {pending
@@ -256,12 +256,12 @@ function ProductView({ product: p }: { product: Product }) {
             ) : pending ? (
               <div>
                 <div className="h-12 w-48 animate-pulse rounded bg-surface-2" aria-hidden="true" />
-                <p className="mt-2 text-[13px] text-ink-2">Citim prețul de pe {STORE_NAME[p.store]}, durează câteva secunde.</p>
+                <p className="mt-2 text-meta text-ink-2">Citim prețul de pe {STORE_NAME[p.store]}, durează câteva secunde.</p>
               </div>
             ) : gone ? (
               <div>
                 <p className="text-2xl font-semibold text-ink">Nu se mai vinde</p>
-                <p className="mt-1 text-[15px] text-ink-2">
+                <p className="mt-1 text-body text-ink-2">
                   Magazinul a scos produsul de pe site.
                   {lastPrice != null && <> Ultimul preț: <span className="tabular-nums">{formatMoney(lastPrice, p.currency)}</span>.</>}{" "}
                   Istoricul rămâne mai jos.
@@ -271,14 +271,14 @@ function ProductView({ product: p }: { product: Product }) {
               <div>
                 <p className="text-2xl font-semibold text-ink">Fără stoc</p>
                 {p.lastPriceBani != null && (
-                  <p className="mt-1 text-[15px] text-ink-2">
+                  <p className="mt-1 text-body text-ink-2">
                     Ultimul preț: <span className="font-medium text-ink tabular-nums">{formatMoney(p.lastPriceBani, p.currency)}</span>
                   </p>
                 )}
               </div>
             )}
             {!gone && !pending && (
-              <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-ink-2">
+              <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-meta text-ink-2">
                 {p.inStock === null && (
                   <div className="flex gap-1">
                     <dt>Stoc:</dt>
@@ -299,7 +299,7 @@ function ProductView({ product: p }: { product: Product }) {
             {cheaper && cheaper.priceBani != null && (
               <a
                 href="#magazine"
-                className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg text-[15px] text-ink-2 transition-colors duration-150 hover:text-ink"
+                className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg text-body text-ink-2 transition-colors duration-150 hover:text-ink"
               >
                 {gone ? "Încă se vinde la" : p.priceBani == null ? "În stoc la" : "Mai ieftin la"}{" "}
                 <span className="font-medium text-down tabular-nums">
@@ -379,7 +379,7 @@ function ProductView({ product: p }: { product: Product }) {
           </div>
           {sizing && !tracked && p.variants && (
             <div role="group" aria-label={graded ? "Starea pe care o urmărești" : "Mărimea pe care o urmărești"} className="flex flex-wrap gap-2">
-              {graded && <p className="w-full text-[13px] text-ink-2">Alege starea pe care o urmărești. Fiecare are prețul și istoricul ei.</p>}
+              {graded && <p className="w-full text-meta text-ink-2">Alege starea pe care o urmărești. Fiecare are prețul și istoricul ei.</p>}
               {p.variants.map((v) => (
                 <button
                   key={v.url + v.label}
@@ -387,15 +387,15 @@ function ProductView({ product: p }: { product: Product }) {
                   disabled={add.isPending}
                   onClick={() => track(v.url, v.label)}
                   className={cn(
-                    "inline-flex h-11 min-w-11 items-center gap-1.5 rounded-lg border border-line px-3 text-[15px] transition-colors duration-150 hover:border-line-strong hover:bg-surface-2",
+                    "inline-flex h-11 min-w-11 items-center gap-1.5 rounded-lg border border-line px-3 text-body transition-colors duration-150 hover:border-line-strong hover:bg-surface-2",
                     v.inStock === false ? "text-ink-2" : "text-ink",
                   )}
                 >
                   <span className={cn(v.inStock === false && "line-through decoration-ink-2/60")}>{v.label}</span>
                   {v.priceBani != null && (
-                    <span className="text-[13px] text-ink-2 tabular-nums">{formatMoney(v.priceBani, p.currency)}</span>
+                    <span className="text-meta text-ink-2 tabular-nums">{formatMoney(v.priceBani, p.currency)}</span>
                   )}
-                  {v.inStock === false && <span className="text-[13px] text-ink-2">fără stoc</span>}
+                  {v.inStock === false && <span className="text-meta text-ink-2">fără stoc</span>}
                 </button>
               ))}
             </div>
@@ -416,7 +416,7 @@ function ProductView({ product: p }: { product: Product }) {
 
           <section
             aria-labelledby="chart-heading"
-            className="rounded-[20px] border border-line bg-surface p-5 sm:p-6"
+            className="rounded-lg border border-line bg-surface p-5 sm:p-6"
           >
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2
@@ -476,7 +476,7 @@ function ProductView({ product: p }: { product: Product }) {
                 </motion.div>
               </AnimatePresence>
             )}
-            <p className="mt-3 text-[13px] text-ink-2">
+            <p className="mt-3 text-meta text-ink-2">
               Prețuri în {p.currency === "EUR" ? "euro" : "lei"}, câte unul pe
               zi. Zona gri:{" "}
               {p.verdict
@@ -491,12 +491,12 @@ function ProductView({ product: p }: { product: Product }) {
           {!guest && !tracked ? (
             <section
               aria-labelledby="alert-heading"
-              className="rounded-[20px] border border-line bg-surface p-5"
+              className="rounded-lg border border-line bg-surface p-5"
             >
               <h2 id="alert-heading" className="text-lg font-medium tracking-[-0.02em] text-ink">
                 Alertă de preț
               </h2>
-              <p className="mt-2 text-[15px] text-ink-2">
+              <p className="mt-2 text-body text-ink-2">
                 Încă nu urmărești produsul. Urmărește-l ca să-i salvăm prețul în fiecare zi și să pui o alertă când
                 scade.
               </p>
@@ -504,7 +504,7 @@ function ProductView({ product: p }: { product: Product }) {
           ) : guest ? (
             <section
               aria-labelledby="alert-heading"
-              className="rounded-[20px] border border-link/25 bg-[linear-gradient(160deg,rgb(47_91_245/0.14),transparent_60%)] bg-surface p-5"
+              className="rounded-lg border border-link/25 bg-[linear-gradient(160deg,rgb(47_91_245/0.14),transparent_60%)] bg-surface p-5"
             >
               <h2
                 id="alert-heading"
@@ -512,20 +512,20 @@ function ProductView({ product: p }: { product: Product }) {
               >
                 Alertă de preț
               </h2>
-              <p className="mt-2 text-[15px] text-ink-2">
+              <p className="mt-2 text-body text-ink-2">
                 Cu un cont gratuit afli pe Telegram sau pe email când scade
                 prețul, și urmărești orice produs din cele 10 magazine pe care le verificăm.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link
                   to={`/cont-nou?next=${encodeURIComponent(`/p/${p.id}`)}`}
-                  className="inline-flex h-11 items-center rounded-lg bg-accent px-4 text-[15px] font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
+                  className="inline-flex h-11 items-center rounded-lg bg-accent px-4 text-body font-medium text-on-accent transition-[background-color,translate,scale] duration-150 hover:-translate-y-px active:scale-[0.97]"
                 >
                   Creează cont
                 </Link>
                 <Link
                   to={`/conectare?next=${encodeURIComponent(`/p/${p.id}`)}`}
-                  className="inline-flex h-11 items-center rounded-lg px-3 text-[15px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+                  className="inline-flex h-11 items-center rounded-lg px-3 text-body font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
                 >
                   Am deja cont
                 </Link>
@@ -534,7 +534,7 @@ function ProductView({ product: p }: { product: Product }) {
           ) : (
             <section
               aria-labelledby="alert-heading"
-              className="rounded-[20px] border border-line bg-surface p-5"
+              className="rounded-lg border border-line bg-surface p-5"
             >
               <div className="mb-3 flex items-center justify-between">
                 <h2
@@ -560,7 +560,7 @@ function ProductView({ product: p }: { product: Product }) {
             </section>
           )}
 
-          <section className="rounded-[20px] bg-surface-2 p-5 text-base text-ink/80">
+          <section className="rounded-lg bg-surface-2 p-5 text-base text-ink/80">
             <h2 className="mb-3 text-lg font-medium tracking-[-0.02em] text-ink">
               Cum verificăm reducerea
             </h2>
@@ -633,7 +633,7 @@ function DeleteButton({
                     transition: { duration: dur.fast, ease: ease.in },
                   }}
                   transition={{ duration: dur.enter, ease: ease.out }}
-                  className="pointer-events-auto w-full max-w-sm rounded-[20px] border border-line bg-surface p-5 shadow-pop"
+                  className="pointer-events-auto w-full max-w-sm rounded-lg border border-line bg-surface p-5 shadow-pop"
                 >
                   <AlertDialog.Title className="text-base font-semibold text-ink">
                     Nu mai urmărești produsul?

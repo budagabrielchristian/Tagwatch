@@ -9,6 +9,7 @@ import { adminRoutes } from "./routes/admin.ts";
 import { productRoutes } from "./routes/products.ts";
 import { currentUser, type UserRow } from "./session.ts";
 import type { Mailer } from "./mailer.ts";
+import type { StoreChecker } from "./store-check.ts";
 import type { CatalogIndexer } from "./catalog.ts";
 import type { Worker } from "./worker.ts";
 
@@ -18,6 +19,8 @@ export interface AppDeps {
   worker: Worker;
   /** Catalogul pentru căutare; lipsește în teste și când e oprit. */
   catalog?: CatalogIndexer;
+  /** Verificarea zilnică a magazinelor; lipsește în teste și când worker-ul e oprit. */
+  storeChecker?: StoreChecker;
   mailer: Mailer;
 }
 
@@ -72,7 +75,7 @@ export async function buildApp(deps: AppDeps) {
   app.addHook("onRequest", async (req, reply) => {
     if (!MUTATING.has(req.method)) return;
     const origin = req.headers.origin;
-    if (origin && origin !== appOrigin) return reply.code(403).send({ error: "Cerere respinsă." });
+    if (origin && !sameSite(origin, appOrigin)) return reply.code(403).send({ error: "Cerere respinsă." });
     if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) {
       return reply.code(415).send({ error: "Cererea trebuie trimisă ca JSON." });
     }
@@ -96,4 +99,21 @@ export async function buildApp(deps: AppDeps) {
   await app.register(productRoutes(deps), { prefix: "/api" });
   await app.register(adminRoutes(deps), { prefix: "/api" });
   return app;
+}
+
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Aceeași origine ca frontendul. Local, `localhost`, `127.0.0.1` și `[::1]` sunt același calculator: pe același port
+ * le primim pe toate, altfel deschiderea site-ului la 127.0.0.1 ar respinge orice modificare (și ieșirea din cont).
+ */
+export function sameSite(origin: string, appOrigin: string): boolean {
+  if (origin === appOrigin) return true;
+  try {
+    const a = new URL(origin);
+    const b = new URL(appOrigin);
+    return a.protocol === b.protocol && a.port === b.port && LOOPBACK.has(a.hostname) && LOOPBACK.has(b.hostname);
+  } catch {
+    return false;
+  }
 }

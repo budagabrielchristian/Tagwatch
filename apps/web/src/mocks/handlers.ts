@@ -138,8 +138,38 @@ const authHandlers = [
   }),
 ];
 
+/** Starea magazinelor pentru /admin, inventată: câteva cazuri din fiecare fel. Orice token e primit. */
+const mockStores = () => {
+  const now = Date.now();
+  const ago = (h: number) => new Date(now - h * 3_600_000).toISOString();
+  const row = (store: string, extra: Record<string, unknown> = {}) => ({
+    store, scraper: true, products: 12, attempts24h: 30, ok: 30, suspect: 0, blocked: 0, failed: 0, notFound: 0,
+    successRate: 1, avgMs: 900, lastOkAt: ago(1), blockedUntil: null, catalogItems: 48_210, catalogAt: ago(30), catalogError: null,
+    check: { status: "ok", problems: [], at: ago(3), since: ago(72) }, ...extra,
+  });
+  return [
+    row("forit"),
+    row("carrefour"),
+    row("lidl", { check: { status: "changed", problems: ["https://www.lidl.ro/p/produs/p100: lidl: pagina nu are preț în datele structurate", "nu mai găsim poza în pagină"], at: ago(2), since: ago(2) } }),
+    row("ozone", { ok: 12, failed: 18, successRate: 0.4 }),
+    row("motivi", { products: 0, attempts24h: 0, ok: 0, successRate: null, catalogItems: 0, catalogError: "n-am găsit produse în sitemap", check: { status: "empty", problems: [], at: ago(3), since: ago(3) } }),
+    row("jysk", { blockedUntil: new Date(now + 20 * 60_000).toISOString(), check: { status: "blocked", problems: ["blocat: 429"], at: ago(1), since: ago(1) } }),
+    row("altex", { scraper: false, products: 0, attempts24h: 0, ok: 0, successRate: null, catalogItems: 0, check: null }),
+  ];
+};
+
 export const handlers = [
   ...authHandlers,
+
+  http.get("/api/admin/stores", async ({ request }) => {
+    await fast();
+    if (!request.headers.get("x-admin-token")) return HttpResponse.json({ error: "Nu există." }, { status: 404 });
+    return HttpResponse.json(mockStores());
+  }),
+  http.post("/api/admin/stores/check", async () => {
+    await fast();
+    return HttpResponse.json({ started: [] });
+  }),
 
   http.get("/api/products", guarded(async () => {
     await fast();

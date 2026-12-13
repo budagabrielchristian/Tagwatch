@@ -8,7 +8,7 @@ export function EmptyState() {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: dur.enter, ease: ease.out }}
-      className="flex flex-col items-center rounded-[20px] bg-surface-2 px-6 py-16 text-center"
+      className="flex flex-col items-center rounded-lg bg-surface-2 px-6 py-16 text-center"
     >
       <svg width="132" height="48" viewBox="0 0 132 48" fill="none" aria-hidden="true" className="mb-5">
         <path d="M4 14h30v12h28v-8h22v20h44" stroke="var(--c-ink-2)" strokeOpacity="0.5" strokeWidth="2" strokeLinejoin="round" />

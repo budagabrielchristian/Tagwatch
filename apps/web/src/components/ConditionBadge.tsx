@@ -19,12 +19,12 @@ export function ConditionBadge({
 }) {
   if (!condition || condition === "new") return null;
   const text = `${CONDITION_LABEL[condition]}${grade ? ` · ${grade}` : ""}`;
-  const look = cn("inline-flex h-5 items-center whitespace-nowrap rounded-md bg-warn/15 px-1.5 text-[12px] font-medium text-warn", className);
+  const look = cn("inline-flex h-5 items-center whitespace-nowrap rounded-md bg-warn/15 px-1.5 text-xs font-medium text-warn", className);
   if (!guide) return <span className={look}>{text}</span>;
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className={look}>{text}</span>
-      <Link to="/stare-produse" className="inline-flex min-h-11 items-center text-[13px] text-ink-2 underline decoration-line-strong underline-offset-4 hover:text-ink">
+      <Link to="/stare-produse" className="inline-flex min-h-11 items-center text-meta text-ink-2 underline decoration-line-strong underline-offset-4 hover:text-ink">
         Ce înseamnă?
       </Link>
     </span>

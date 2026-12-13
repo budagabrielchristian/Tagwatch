@@ -77,14 +77,14 @@ export function StoreOffers({
     <section
       id="magazine"
       aria-labelledby="offers-heading"
-      className="scroll-mt-24 rounded-[20px] border border-line bg-surface p-5 sm:p-6"
+      className="scroll-mt-24 rounded-lg border border-line bg-surface p-5 sm:p-6"
     >
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="offers-heading" className="text-lg font-medium tracking-[-0.02em] text-ink">
           Prețul în magazine
         </h2>
         {offers.length > 1 && (
-          <p className="text-[13px] text-ink-2">
+          <p className="text-meta text-ink-2">
             {byName
               ? "Același model, găsit după nume (marcă, model, memorie). Verifică numele înainte să cumperi."
               : `${variant ? `${variant[0]!.toUpperCase()}${variant.slice(1)}, găsită` : "Același produs, găsit"} după codul de bare`}
@@ -93,7 +93,7 @@ export function StoreOffers({
       </div>
 
       {offers.length < 2 ? (
-        <p className="py-6 text-center text-[15px] text-ink-2">
+        <p className="py-6 text-center text-body text-ink-2">
           Nu l-am găsit încă în alte magazine. Îl căutăm zilnic în magazinele pe care le putem verifica.
         </p>
       ) : (
@@ -113,25 +113,25 @@ export function StoreOffers({
                 >
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-[15px] font-medium text-ink">{STORE_NAME[o.store]}</span>
+                      <span className="text-body font-medium text-ink">{STORE_NAME[o.store]}</span>
                       {(o.tracked || follows(o, following)) && (
-                        <span className="inline-flex h-5 items-center rounded-md bg-surface-2 px-1.5 text-[12px] font-medium text-ink-2">
+                        <span className="inline-flex h-5 items-center rounded-md bg-surface-2 px-1.5 text-xs font-medium text-ink-2">
                           {o.tracked ? "pagina asta" : "urmărit"}
                         </span>
                       )}
                       <ConditionBadge condition={o.condition} grade={o.grade} />
                       {best && (
-                        <span className="inline-flex h-5 items-center rounded-md bg-down/15 px-1.5 text-[12px] font-medium text-down">
+                        <span className="inline-flex h-5 items-center rounded-md bg-down/15 px-1.5 text-xs font-medium text-down">
                           {mixed ? "cel mai mic preț la nou" : "cel mai mic preț"}
                         </span>
                       )}
                     </span>
                     {o.match === "name" && o.title && (
-                      <span className="mt-0.5 block truncate text-[13px] text-ink" title={o.title}>
+                      <span className="mt-0.5 block truncate text-meta text-ink" title={o.title}>
                         {o.title}
                       </span>
                     )}
-                    <span className="mt-0.5 block text-[13px] text-ink-2">
+                    <span className="mt-0.5 block text-meta text-ink-2">
                       {o.state === "blocked" ? (
                         <span className="text-warn">{retryText(o.retryAt)}</span>
                       ) : o.state === "gone" ? (
@@ -146,7 +146,7 @@ export function StoreOffers({
                   </span>
 
                   <span className="text-right">
-                    <span className={cn("block text-[17px] font-medium tabular-nums", buyable(o) ? "text-ink" : "text-ink-2")}>
+                    <span className={cn("block text-lead font-medium tabular-nums", buyable(o) ? "text-ink" : "text-ink-2")}>
                       {o.state === "gone"
                         ? "—"
                         : o.priceBani != null
@@ -158,16 +158,16 @@ export function StoreOffers({
                               : NO_DATA}
                     </span>
                     {o.state !== "gone" && o.priceBani == null && o.lastPriceBani != null && (
-                      <span className="block text-[13px] text-ink-2">ultimul preț</span>
+                      <span className="block text-meta text-ink-2">ultimul preț</span>
                     )}
                     {diff != null && diff !== 0 && (
-                      <span className={cn("block text-[13px] tabular-nums", diff < 0 ? "text-down" : "text-ink-2")}>
+                      <span className={cn("block text-meta tabular-nums", diff < 0 ? "text-down" : "text-ink-2")}>
                         {diff < 0 ? `cu ${formatMoney(-diff, o.currency)} mai ieftin` : `cu ${formatMoney(diff, o.currency)} mai scump`}
                       </span>
                     )}
                   </span>
 
-                  <span className="col-span-2 inline-flex items-center gap-1 text-[13px] font-medium text-ink-2 sm:col-span-1 sm:justify-end">
+                  <span className="col-span-2 inline-flex items-center gap-1 text-meta font-medium text-ink-2 sm:col-span-1 sm:justify-end">
                     {demo ? (
                       "demonstrativ"
                     ) : (
@@ -193,7 +193,7 @@ export function StoreOffers({
           type="button"
           disabled={trackingAll}
           onClick={() => onTrackAll(notFollowed)}
-          className="mt-4 inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong px-4 text-[14px] font-medium text-ink transition-[background-color,translate] duration-150 hover:bg-surface-2 disabled:opacity-60 pointer-fine:hover:-translate-y-px"
+          className="mt-4 inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong px-4 text-sm font-medium text-ink transition-[background-color,translate] duration-150 hover:bg-surface-2 disabled:opacity-60 pointer-fine:hover:-translate-y-px"
         >
           <Plus size={16} aria-hidden="true" />
           {trackingAll
@@ -203,7 +203,7 @@ export function StoreOffers({
               : `Urmărește-l și în celelalte ${notFollowed.length} magazine`}
         </button>
       )}
-      <p className="mt-3 text-[13px] text-ink-2">
+      <p className="mt-3 text-meta text-ink-2">
         Linkurile duc direct la magazin. Nu primim comision de la niciun magazin.
       </p>
     </section>

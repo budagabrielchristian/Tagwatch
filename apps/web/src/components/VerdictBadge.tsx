@@ -26,7 +26,7 @@ export function VerdictBadge({ code, reveal = false, size = "sm", className }: V
       animate={reveal ? "shown" : "rest"}
       className={cn(
         "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-2 font-medium text-ink",
-        size === "sm" ? "h-7 px-2.5 text-[13px]" : "h-8 px-3 text-sm",
+        size === "sm" ? "h-7 px-2.5 text-meta" : "h-8 px-3 text-sm",
         className,
       )}
     >

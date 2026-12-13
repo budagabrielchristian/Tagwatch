@@ -18,6 +18,21 @@
         "dev:mock"
       ],
       "port": 5173
+    },
+    {
+      "name": "web-mock-5174",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:mock",
+        "-w",
+        "@tagwatch/web",
+        "--",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
+      "port": 5174
     }
   ]
 }

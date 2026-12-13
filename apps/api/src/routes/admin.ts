@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { AppDeps } from "../app.ts";
-import { catalogItems, catalogRuns, products, scrapeAttempts } from "../db/schema.ts";
+import { catalogItems, catalogRuns, products, scrapeAttempts, storeChecks } from "../db/schema.ts";
 import { newId } from "../security.ts";
 import { DAY } from "../time.ts";
 
@@ -30,8 +30,11 @@ const CollectInput = z.object({ urls: z.array(z.string().max(2000)).min(1).max(1
 export const adminRoutes = (deps: AppDeps) => async (app: FastifyInstance) => {
   const { db } = deps;
 
-  /** Sănătatea fiecărui magazin în ultimele 24 de ore, din jurnalul încercărilor. Fără date despre utilizatori. */
-  app.get("/stores/health", async () => {
+  /**
+   * Sănătatea fiecărui magazin în ultimele 24 de ore, din jurnalul încercărilor. Fără date despre utilizatori: problemele
+   * verificării zilnice (cu linkurile produselor verificate, unele urmărite de cineva) apar doar cu `details`, pentru admin.
+   */
+  const storesHealth = async (details: boolean) => {
     const since = new Date(Date.now() - DAY);
     const rows = await db
       .select({
@@ -59,6 +62,7 @@ export const adminRoutes = (deps: AppDeps) => async (app: FastifyInstance) => {
       .from(catalogItems)
       .groupBy(catalogItems.store);
     const runs = await db.select().from(catalogRuns);
+    const checks = await db.select().from(storeChecks);
     return StoreCode.options.map((store) => {
       const mine = rows.filter((r) => r.store === store);
       const count = (o: string) => mine.find((r) => r.outcome === o)?.n ?? 0;
@@ -83,9 +87,17 @@ export const adminRoutes = (deps: AppDeps) => async (app: FastifyInstance) => {
         catalogItems: catalog.find((c) => c.store === store)?.n ?? 0,
         catalogAt: runs.find((r) => r.store === store)?.finishedAt.toISOString() ?? null,
         catalogError: runs.find((r) => r.store === store)?.error ?? null,
+        /** Verificarea zilnică pe trei produse cunoscute: ok, changed (pagina schimbată), blocked, empty. */
+        check: (() => {
+          const c = checks.find((x) => x.store === store);
+          if (!c) return null;
+          return { status: c.status, problems: details ? c.problems : [], at: c.checkedAt.toISOString(), since: c.since.toISOString() };
+        })(),
       };
     });
-  });
+  };
+
+  app.get("/stores/health", () => storesHealth(false));
 
   const isAdmin = (req: FastifyRequest) => {
     const expected = deps.config.adminToken;
@@ -141,6 +153,20 @@ export const adminRoutes = (deps: AppDeps) => async (app: FastifyInstance) => {
     }
     deps.worker.kick();
     return { added: added.length, existing: existing.length, rejected };
+  });
+
+  /** Starea magazinelor cu tot cu problemele verificării zilnice, pentru pagina /admin. */
+  app.get("/admin/stores", async (req, reply) => {
+    if (!isAdmin(req)) return reply.code(404).send({ error: "Nu există." });
+    return storesHealth(true);
+  });
+
+  /** Verifică acum magazinele (toate sau doar cele din `stores`), ca după o reparație a unui parser. */
+  app.post("/admin/stores/check", async (req, reply) => {
+    if (!isAdmin(req)) return reply.code(404).send({ error: "Nu există." });
+    if (!deps.storeChecker) return reply.code(409).send({ error: "Verificarea e oprită (WORKER=0)." });
+    const body = z.object({ stores: z.array(z.string()).optional() }).safeParse(req.body ?? {});
+    return { started: deps.storeChecker.checkNow(body.success ? body.data.stores : undefined) };
   });
 
   /** Recitește acum catalogul de căutare (sitemap-urile), pentru toate magazinele sau doar cele din `stores`. */

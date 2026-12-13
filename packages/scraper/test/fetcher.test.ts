@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BlockedError, DisallowedError, parseRobots, PoliteFetcher } from "../src/index.ts";
+import { gzipSync } from "node:zlib";
+import { BlockedError, DisallowedError, parseRobots, parseSitemap, PoliteFetcher } from "../src/index.ts";
 
 describe("robots.txt", () => {
   const txt = `
@@ -204,5 +205,37 @@ describe("PoliteFetcher", () => {
     expect((await bulk).status).toBe(200);
     expect(log.map((l) => l.url)).toEqual(["https://s.ro/robots.txt", "https://s.ro/sitemap.xml", "https://s.ro/a", "https://s.ro/b"]);
     for (let i = 1; i < log.length; i++) expect(log[i]!.at - log[i - 1]!.at).toBeGreaterThanOrEqual(55);
+  });
+});
+
+describe("sitemap-uri .gz", () => {
+  const urls = Array.from({ length: 3000 }, (_, i) => `<url><loc>https://s.ro/p/produs-${i}</loc></url>`).join("");
+  const xml = `<?xml version="1.0"?><urlset>${urls}</urlset>`;
+  const gz = new Uint8Array(gzipSync(xml));
+  const routes = {
+    "https://s.ro/robots.txt": () => html("User-agent: *\nAllow: /"),
+    "https://s.ro/sitemap.xml.gz": () => new Response(gz, { headers: { "content-type": "application/x-gzip" } }),
+  };
+
+  it("dezarhivează o arhivă întreagă", async () => {
+    const { fetcher } = harness(routes);
+    const page = await fetcher.get("https://s.ro/sitemap.xml.gz");
+    expect(page.html).toBe(xml);
+    expect(parseSitemap(page.html).urls).toHaveLength(3000);
+  });
+
+  it("dintr-o arhivă citită pe jumătate păstrează linkurile întregi", async () => {
+    const { fetcher } = harness(routes);
+    const page = await fetcher.get("https://s.ro/sitemap.xml.gz", { partialBytes: Math.floor(gz.length / 2) });
+    const found = parseSitemap(page.html).urls;
+    expect(found.length).toBeGreaterThan(100);
+    expect(found.length).toBeLessThan(3000);
+    expect(found.every((u) => /^https:\/\/s\.ro\/p\/produs-\d+$/.test(u))).toBe(true);
+  });
+
+  it("nu lasă o arhivă să crească peste limită", async () => {
+    const { fetcher } = harness(routes);
+    const page = await fetcher.get("https://s.ro/sitemap.xml.gz", { partialBytes: 1000 });
+    expect(page.html.length).toBeLessThanOrEqual(10 * 1000);
   });
 });

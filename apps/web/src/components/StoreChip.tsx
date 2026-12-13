@@ -22,7 +22,7 @@ export function StoreChip({ store, className }: { store: StoreCode; className?: 
   return (
     <span
       className={cn(
-        "inline-flex h-6 shrink-0 items-center rounded-md bg-surface-2 px-2 text-[13px] font-medium text-ink-2",
+        "inline-flex h-6 shrink-0 items-center rounded-md bg-surface-2 px-2 text-meta font-medium text-ink-2",
         className,
       )}
     >

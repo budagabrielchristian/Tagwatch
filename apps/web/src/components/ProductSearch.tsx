@@ -196,7 +196,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
     <div ref={rootRef} className="relative">
       <label
         htmlFor={id}
-        className={compact ? "sr-only" : "mb-2 block text-left text-[13px] font-medium leading-5 text-ink/75"}
+        className={compact ? "sr-only" : "mb-2 block text-left text-meta font-medium leading-5 text-ink/75"}
       >
         Numele produsului sau linkul lui
       </label>
@@ -258,7 +258,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
           }}
           className={cn(
             "h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-2 [&::-webkit-search-cancel-button]:hidden",
-            compact ? "text-[15px]" : "text-[17px]",
+            compact ? "text-body" : "text-lead",
           )}
         />
         {value && (
@@ -291,7 +291,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
               setOpen(true);
             }
           }}
-          className="inline-flex h-12 shrink-0 items-center rounded-xl bg-accent px-5 text-[15px] font-medium text-on-accent transition-[background-color,translate] duration-[120ms] hover:bg-[color-mix(in_srgb,var(--c-accent)_86%,var(--c-ink))] hover:duration-150 pointer-fine:hover:-translate-y-px max-[420px]:px-4"
+          className="inline-flex h-12 shrink-0 items-center rounded-xl bg-accent px-5 text-body font-medium text-on-accent transition-[background-color,translate] duration-[120ms] hover:bg-[color-mix(in_srgb,var(--c-accent)_86%,var(--c-ink))] hover:duration-150 pointer-fine:hover:-translate-y-px max-[420px]:px-4"
         >
           {link && showPanel && !sizing ? "Urmărește" : "Caută"}
         </motion.button>
@@ -310,7 +310,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
             exit={{ opacity: 0, y: -6, scale: 0.98, transition: { duration: dur.fast, ease: ease.in } }}
             style={{ transformOrigin: "top center" }}
             className={cn(
-              "z-50 mt-2 overflow-hidden rounded-[20px] border border-line bg-surface text-left shadow-pop",
+              "z-50 mt-2 overflow-hidden rounded-lg border border-line bg-surface text-left shadow-pop",
               compact
                 ? "fixed inset-x-3 top-[64px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-[min(560px,calc(100vw-48px))]"
                 : "absolute inset-x-0 top-full",
@@ -341,10 +341,10 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                     <Link2 size={18} aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-medium text-ink">
+                    <span className="block truncate text-body font-medium text-ink">
                       {preview.data?.title ?? "Urmărește produsul din link"}
                     </span>
-                    <span className="block text-[13px] text-ink-2">
+                    <span className="block text-meta text-ink-2">
                       {STORE_NAME[link.store]}
                       {preview.data?.variants?.length ? ` · ${preview.data.variants.length} ${sizeKindFor(preview.data.category) ? "mărimi" : "variante"}` : ""}
                     </span>
@@ -360,10 +360,10 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                       <ProductPhoto src={r.imageUrl} fallback={<span className="photo-empty block h-full w-full" />} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="line-clamp-1 text-[15px] text-ink/85">
+                      <span className="line-clamp-1 text-body text-ink/85">
                         <Highlight text={r.title} query={term} />
                       </span>
-                      <span className="mt-0.5 block text-[13px] text-ink-2">
+                      <span className="mt-0.5 block text-meta text-ink-2">
                         {STORE_NAME[r.store]}
                         <ConditionBadge condition={r.condition} className="ml-2 align-middle" />
                         {r.variants?.length ? ` · ${r.variants.length} ${sizeKindFor(r.category) ? "mărimi" : "variante"}` : ""}
@@ -383,18 +383,18 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                 ))}
 
               {!link && search.isFetching && results.length === 0 && (
-                <li className="flex items-center gap-2 px-3 py-4 text-[15px] text-ink-2" role="presentation">
+                <li className="flex items-center gap-2 px-3 py-4 text-body text-ink-2" role="presentation">
                   <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
                   Căutăm în cele 10 magazine
                 </li>
               )}
               {!link && !search.isFetching && search.isSuccess && results.length === 0 && (
-                <li className="px-3 py-4 text-[15px] text-ink-2" role="presentation">
+                <li className="px-3 py-4 text-body text-ink-2" role="presentation">
                   Niciun produs găsit pentru „{term.trim()}”. Încearcă alte cuvinte sau lipește linkul produsului.
                 </li>
               )}
               {!link && search.isError && (
-                <li className="px-3 py-4 text-[15px] text-up" role="presentation">
+                <li className="px-3 py-4 text-body text-up" role="presentation">
                   Căutarea n-a mers. Încearcă din nou.
                 </li>
               )}
@@ -406,10 +406,10 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                   type="button"
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={showAll}
-                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-[15px] font-medium text-link transition-colors duration-150 hover:bg-surface-2"
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-body font-medium text-link transition-colors duration-150 hover:bg-surface-2"
                 >
                   Vezi toate rezultatele, cu filtre
-                  <span className="text-[13px] font-normal text-ink-2">mărime, categorie, preț</span>
+                  <span className="text-meta font-normal text-ink-2">mărime, categorie, preț</span>
                 </button>
               </div>
             )}
@@ -514,10 +514,10 @@ export function SizePicker({
           <ArrowLeft size={18} aria-hidden="true" />
         </motion.button>
         <div className="min-w-0 pt-1">
-          <p id={headingId} className="line-clamp-2 text-[15px] font-medium text-ink">
+          <p id={headingId} className="line-clamp-2 text-body font-medium text-ink">
             {kind ? "Ce mărime porți?" : "Ce variantă vrei?"}
           </p>
-          <p className="mt-0.5 line-clamp-1 text-[13px] text-ink-2">
+          <p className="mt-0.5 line-clamp-1 text-meta text-ink-2">
             {product.title} · {STORE_NAME[product.store]}
             {product.priceBani != null && <> · {formatMoney(product.priceBani, product.currency)}</>}
           </p>
@@ -545,8 +545,8 @@ export function SizePicker({
                     : "border-line-strong hover:border-link hover:bg-surface-2",
               )}
             >
-              <span className={cn("text-[16px] font-medium tabular-nums", v.inStock !== false ? "text-ink" : "text-ink-2")}>{v.label}</span>
-              <span className="text-[12px] leading-4 text-ink-2">
+              <span className={cn("text-base font-medium tabular-nums", v.inStock !== false ? "text-ink" : "text-ink-2")}>{v.label}</span>
+              <span className="text-xs leading-4 text-ink-2">
                 {isTracked ? (
                   <span className="inline-flex items-center gap-0.5">
                     <Check size={12} aria-hidden="true" />
@@ -567,7 +567,7 @@ export function SizePicker({
         })}
       </div>
 
-      <p className="mt-3 text-[13px] leading-5 text-ink-2">
+      <p className="mt-3 text-meta leading-5 text-ink-2">
         {kind
           ? "Urmărim prețul și stocul mărimii alese. La o mărime epuizată te anunțăm când revine."
           : "Fiecare variantă are prețul ei; urmărim varianta aleasă."}
@@ -579,12 +579,12 @@ export function SizePicker({
 
 function Action({ tracked, sized = false }: { tracked: boolean; sized?: boolean }) {
   return tracked ? (
-    <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-ink-2">
+    <span className="inline-flex shrink-0 items-center gap-1 text-meta font-medium text-ink-2">
       <Check size={15} aria-hidden="true" />
       Urmărit
     </span>
   ) : (
-    <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-link">
+    <span className="inline-flex shrink-0 items-center gap-1 text-meta font-medium text-link">
       <Plus size={15} aria-hidden="true" />
       {sized ? "Alege" : "Urmărește"}
     </span>

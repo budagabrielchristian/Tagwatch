@@ -100,7 +100,7 @@ export function AlertControl({ product }: { product: Product }) {
                     transformOrigin: "var(--radix-popover-content-transform-origin)",
                     maxHeight: "var(--radix-popover-content-available-height)",
                   }}
-                  className="z-50 w-80 overflow-y-auto overscroll-contain rounded-[20px] [scrollbar-width:thin] border border-line bg-surface p-4 shadow-pop"
+                  className="z-50 w-80 overflow-y-auto overscroll-contain rounded-lg [scrollbar-width:thin] border border-line bg-surface p-4 shadow-pop"
                 >
                   <p className="mb-3 text-sm font-semibold text-ink">Când te anunțăm?</p>
                   {form}

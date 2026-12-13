@@ -13,6 +13,8 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 - La 429, 403 sau o pagină de verificare (captcha) ne oprim pe acel magazin și reîncercăm peste 30 de minute (sau după `Retry-After`, dacă e mai lung). Nu ocolim blocarea. În aplicație produsul arată „magazinul nu răspunde, reîncercăm la HH:MM”.
 - Un produs scos de pe site (404/410) e marcat „Nu se mai vinde”; istoricul rămâne.
 - Ce nu publică magazinul (stocul la JYSK, prețul tăiat la Elefant, epantofi, JYSK) apare în aplicație ca „Nu există date”.
+- Prețul tăiat la magazinele „simple” se citește după platformă (`packages/scraper/src/listprice.ts`), doar lângă prețul de acum din JSON-LD. Verificat pe 13 decembrie 2026 pe produse reduse reale: Animax și Hamza (Shopify), Springfarma (Magento), Technomani (WooCommerce), Lidl, Lensa, Obsentum (Sylius). „Prețul de referință” (Bonami) și prețul recomandat (PRP, Lensa) nu sunt prețuri tăiate și nu le citim.
+- Verificarea zilnică (`apps/api/src/store-check.ts`) citește 3 produse pe magazin pe zi, pe banda lentă, fără să salveze prețul.
 - Fără ocolirea CAPTCHA-urilor sau a blocărilor.
 - Păstrăm doar preț, stoc, titlu, link și **adresa** pozei principale. Fără descrieri, recenzii sau logo-uri.
 - Pozele nu le copiem: browserul le cere direct de la magazin (`<img>` spre serverul lui, fără referrer), deci rămân
@@ -44,6 +46,8 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 | Ozone (gaming, IT, jucării) | `Allow: /`; doar filtre (`?order=`, `?marca=` etc.) interzise; 10+ sitemap-uri de produse | nicio clauză despre roboți sau copiere (`/terms/`) |
 | Mobexpert (mobilă) | produse permise (Shopify) | interzice doar sistemele automate care trimit mai multe cereri decât ar face un om; la o cerere la ≥5 s suntem în ritm uman |
 | Hornbach (bricolaj) | produse permise | pagina de termeni nu-și încarcă textul nici în browser; de verificat de mână |
+| Lidl | produse permise; sitemap de produse în `.gz` | site-ul nu are termeni de utilizare (doar ai aplicației Lidl Plus); pagina spune mereu „fără stoc”, pentru că nu vinde online |
+| Motivi | pagini `ro_RO` permise; sitemap-urile n-au paginile în română (doar din link, fără catalog) | doar termeni de vânzare, nicio clauză despre conținut, roboți sau copiere |
 
 ### Test cu robotul nostru (decembrie 2026)
 
@@ -86,6 +90,10 @@ titlu și link, la fel ca la magazinele de mai sus.
 - Nu i-am găsit termenii automat (de citit de mână înainte de parser): Intimissimi, KIKO, Meli Melo, Dormeo, BSB.
 - **Corectură (11 decembrie 2026):** Dedeman, Libris și iStyle sunt și în tabelul „Doar cu acordul lor” (secțiunea 2): termenii lor limitează folosirea conținutului, cu alte cuvinte decât cele căutate automat (roboți, extragere, copiere). Tabelul are prioritate; Libris și iStyle au fost scoase din magazinele citite. Căutarea automată prinde doar interdicțiile scrise explicit; înainte de un magazin nou, termenii se citesc de mână.
 
+### Verificare 13 decembrie 2026 (termeni citiți de mână)
+
+Am trecut prin robotul nostru cele 17 magazine rămase pe listă (sitemap, inclusiv `.gz`, pagină de produs, preț în pagină), apoi am citit termenii candidaților în browser. Au intrat doar Lidl și Motivi (secțiunea 1). Ceilalți merg tehnic, dar termenii lor cer acord (secțiunea 2): IKEA, Deichmann, Rituals, Calzedonia, Freshful, Profihairshop, Sport Vision, Under Armour, Vivre, Mega Image și grupul LPP (Reserved, Sinsay, Cropp, House, Mohito). dm și Philips nu au prețul în pagină, iar Parfois nu vinde online în România.
+
 **Merg cu robotul, dar termenii interzic sau limitează** (nu le facem fără acordul lor):
 
 - eMAG: interzice „orice robot, algoritm sau alte mijloace automatizate… pentru a extrage date din Site”.
@@ -105,10 +113,9 @@ Sizeer, 4F, Diverta (dol.ro), D&P Perfumum, New Balance, The North Face.
 
 **Neclar, de verificat de mână**:
 
-- Sitemap doar în `.gz` (scraper-ul nu citește încă arhive): Reserved, Sinsay, Cropp, House, Mohito, Vivre,
-  Mega Image, Lidl. Cu suport pentru `.gz` ar putea intra.
 - Pagina de produs nu are prețul în HTML (se încarcă din JavaScript) sau ne trimite în altă parte: dm (trimite pe
-  prima pagină), Under Armour (prețuri doar ca text), Philips.
+  prima pagină), Philips (JSON-LD fără preț). Under Armour are prețul în JSON-LD, dar termenii cer acord.
+- Parfois: `/ro/` duce la alegerea țării; nu vinde online în România.
 - N-am găsit o pagină de produs (sitemap lipsă sau în alt format): Fashion Days, Modivo, Catena, Hervis, Domo,
   Autodoc, Petmart, Esteto, Librarie.net, Humanitas, CCC, Penti, Colin's, Tommy Hilfiger, Nissa, Il Passo,
   Office Shoes, Tezyo, Ecco, Sabrini, Samsonite, Beautik, Nespresso, Gant, Aldo, Crocs, Gerovital, Bath & Body Works,
@@ -158,6 +165,17 @@ mărimea prin link; până atunci, prețul de acolo e „de la”.
 | bsgmag | termenii: datele se pot copia sau folosi doar în scop personal, neprofesional (tehnic merge: răspunde, JSON-LD cu preț și stoc) |
 | Techstar | termenii: prețurile și datele tehnice sunt proprietatea lor, copierea fără acord scris e interzisă (tehnic merge) |
 | iSTYLE | termenii: conținutul doar în scop personal, necomercial, cu acord scris (tehnic merge: Shopify, JSON-LD cu preț) |
+| IKEA | termenii (PDF, pct. 1.2): folosirea oricărui material de pe site fără acordul scris prealabil se pedepsește |
+| Deichmann | folosirea fără acordul lor a oricărui element al site-ului („imagini, texte… și alte date”) se sancționează |
+| Rituals | termenii (3.7) interzic publicarea, copierea sau utilizarea conținutului fără permisiune |
+| Calzedonia | conținutul e pentru uz personal și nu poate fi folosit fără acordul lor scris (și Intimissimi, Tezenis: același grup) |
+| Freshful | interzic folosirea conținutului în alt context decât cel original; doar uz personal, necomercial |
+| Profihairshop | materialele site-ului nu se folosesc sau reproduc fără permisiune scrisă |
+| Sport Vision | aceiași termeni pentru Sport Vision, Buzz, Tike, Runnmore: alt context doar cu acordul lor, exploatarea ofertelor în scop comercial doar cu acord scris |
+| Under Armour | aceeași clauză ca Sport Vision (alt context, ofertele în scop comercial doar cu acord scris) |
+| Vivre | copierea sau utilizarea conținutului doar cu acordul lor; altfel doar uz personal, necomercial |
+| Mega Image | reproducerea, chiar parțială, și chiar linkurile spre site cer acord scris |
+| LPP (Reserved, Sinsay, Cropp, House, Mohito) | interzic folosirea oricărui element al site-ului în alt scop decât o comandă sau informarea despre produse |
 | Trendyol | Termenii de utilizare (pct. 4.2) interzic explicit scraping-ul, roboții, crawlerele și data mining-ul fără acordul prealabil scris; robots.txt permite paginile de produs, dar termenii au prioritate |
 
 Singura cale: un acord scris de acces la date (sau allowlist pentru `TagwatchBot`), fără comision și fără linkuri de afiliat. Feed-urile de afiliere sunt excluse.
@@ -171,6 +189,5 @@ Singura cale: un acord scris de acces la date (sau allowlist pentru `TagwatchBot
 - Cel.ro: blochează roboții generici în robots.txt.
 - Hornbach: robots.txt permite produsele, dar pagina de termeni nu și-a încărcat textul. De verificat de mână.
 - Quickmobile: site în mentenanță (503) la verificare.
-- IKEA: robots.txt permite produsele; termenii sunt în PDF-uri, necitite încă.
 - OLX: anunțuri de la persoane fizice (date personale), nu se potrivește cu Tagwatch; termenii nu s-au încărcat.
 - AliExpress: neverificat.

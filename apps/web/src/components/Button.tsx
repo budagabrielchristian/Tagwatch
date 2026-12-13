@@ -19,7 +19,7 @@ const variants: Record<Variant, string> = {
 
 /** Fitts: ținta are cel puțin 44px înălțime. */
 const sizes: Record<Size, string> = {
-  md: "h-11 px-4 text-[15px]",
+  md: "h-11 px-4 text-body",
   lg: "h-12 px-5 text-base",
 };
 

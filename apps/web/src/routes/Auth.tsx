@@ -39,12 +39,12 @@ function AuthFrame({ title, lead, children, footer }: { title: string; lead: str
       <section className="hero-field relative hidden overflow-hidden rounded-[28px] p-10 lg:flex lg:flex-col lg:justify-end">
         <FieldLayer />
         <p className="max-w-[22ch] font-display text-[2.5rem] leading-[1.05] tracking-[-0.04em] text-ink">
-          Reducerile adevărate se văd în istoricul prețului.
+          Tu alegi produsul, noi stăm cu ochii pe preț
         </p>
-        <ul className="mt-6 flex flex-col gap-2 text-[15px] text-ink/80">
-          <li>Căutare în {LIVE_STORES.length} de magazine, de la Ozone și Hornbach la Teilor</li>
-          <li>Prețul notat în fiecare zi, cu verdict la fiecare reducere</li>
-          <li>Alerte pe Telegram sau pe email când scade</li>
+        <ul className="mt-6 flex flex-col gap-2 text-body text-ink/80">
+          <li>Lipești linkul de la oricare dintre cele {LIVE_STORES.length} de magazine și îl urmărim de azi</li>
+          <li>Vezi cât a costat în fiecare zi, nu doar prețul tăiat de pe etichetă</li>
+          <li>Primești un mesaj când scade sub cât vrei tu</li>
         </ul>
       </section>
       <motion.section
@@ -57,7 +57,7 @@ function AuthFrame({ title, lead, children, footer }: { title: string; lead: str
         <h1 className="text-[2rem] leading-tight tracking-[-0.035em] text-ink">{title}</h1>
         <p className="mt-2 text-base text-ink-2">{lead}</p>
         <div className="mt-7">{children}</div>
-        <div className="mt-6 border-t border-line pt-5 text-[15px] text-ink-2">{footer}</div>
+        <div className="mt-6 border-t border-line pt-5 text-body text-ink-2">{footer}</div>
       </motion.section>
     </div>
   );
@@ -74,7 +74,7 @@ function DemoButton({ next }: { next: string }) {
       onClick={() =>
         demo.mutate(undefined, {
           onSuccess: (u) => {
-            toast(`Bine ai venit, ${u.name}`);
+            toast(`Ești conectat în ${u.name}`);
             navigate(next, { replace: true });
           },
           onError: (e) => toast.error(e.message),
@@ -254,7 +254,7 @@ function RequestLink() {
   if (sentTo) {
     return (
       <AuthFrame title="Verifică emailul" lead={`Dacă ${sentTo} are cont la Tagwatch, ți-am trimis un link pentru o parolă nouă.`} footer={backToLogin}>
-        <div className="flex flex-col gap-4 text-[15px] text-ink-2">
+        <div className="flex flex-col gap-4 text-body text-ink-2">
           <p>Linkul merge o oră și o singură dată. Dacă nu-l vezi în câteva minute, uită-te și în Spam.</p>
           {import.meta.env.MODE === "mock" && <p>În modul demo nu trimitem emailuri: linkul e în consola browserului.</p>}
           <Button variant="secondary" className="w-full" onClick={() => setSentTo(null)}>

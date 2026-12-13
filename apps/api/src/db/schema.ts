@@ -187,6 +187,27 @@ export const catalogItems = pgTable(
   (t) => [primaryKey({ columns: [t.store, t.externalId] })],
 );
 
+/**
+ * Verificarea zilnică a fiecărui magazin, pe trei produse cunoscute (`store-check.ts`): ne spune când magazinul și-a
+ * schimbat pagina și scraper-ul nu mai găsește prețul, poza sau stocul. Prețurile citite aici nu se păstrează.
+ */
+export const storeChecks = pgTable("store_checks", {
+  store: text("store").$type<StoreCode>().primaryKey(),
+  /** Produsele verificate, aceleași de la o zi la alta; unul scos de pe site e înlocuit. */
+  urls: jsonb("urls").$type<string[]>().notNull(),
+  status: text("status").$type<StoreCheckStatus>().notNull(),
+  /** Ce n-a mers, pe înțelesul nostru (gol când totul e în regulă). */
+  problems: jsonb("problems").$type<string[]>().notNull(),
+  /** Pagina avea poză la ultima verificare reușită: dacă dispare de la toate produsele, s-a schimbat ceva. */
+  hadImage: boolean("had_image").notNull().default(false),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+  /** De când e starea de acum; alerta pleacă doar când starea se schimbă. */
+  since: timestamp("since", { withTimezone: true }).notNull(),
+});
+
+/** „changed”: pagina nu mai are ce citim; „blocked”: magazinul nu ne răspunde; „empty”: n-avem încă produse de verificat. */
+export type StoreCheckStatus = "ok" | "changed" | "blocked" | "empty";
+
 /** Când am citit ultima dată sitemap-urile fiecărui magazin. */
 export const catalogRuns = pgTable("catalog_runs", {
   store: text("store").$type<StoreCode>().primaryKey(),

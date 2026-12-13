@@ -117,7 +117,7 @@ function Shell() {
                 end={item.end}
                 className={({ isActive }) =>
                   cn(
-                    "relative flex h-11 items-center px-2 text-[15px] font-medium transition-colors duration-150 sm:px-3",
+                    "relative flex h-11 items-center px-2 text-body font-medium transition-colors duration-150 sm:px-3",
                     isActive ? "text-ink" : "text-ink/65 hover:text-ink",
                   )
                 }
@@ -170,7 +170,7 @@ function Shell() {
             ) : (
               <Link
                 to="/conectare"
-                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-accent px-3.5 text-[15px] font-medium text-on-accent transition-[background-color,translate] duration-150 hover:-translate-y-px hover:bg-[color-mix(in_srgb,var(--c-accent)_86%,white)] active:translate-y-0 active:scale-[0.97]"
+                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-accent px-3.5 text-body font-medium text-on-accent transition-[background-color,translate] duration-150 hover:-translate-y-px hover:bg-[color-mix(in_srgb,var(--c-accent)_86%,white)] active:translate-y-0 active:scale-[0.97]"
               >
                 <UserRound size={17} aria-hidden="true" />
                 Contul meu
