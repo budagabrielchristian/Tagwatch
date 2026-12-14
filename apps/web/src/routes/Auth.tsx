@@ -4,7 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useRedirectOnce } from "@/components/RequireAuth";
 import { toast } from "sonner";
-import { useDemoLogin, useForgotPassword, useLogin, useMe, useRegister, useResetPassword } from "@/api/auth";
+import { useForgotPassword, useLogin, useMe, useMockLogin, useRegister, useResetPassword } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { Button } from "@/components/Button";
 import { FieldLayer } from "@/components/FieldLayer";
@@ -63,25 +63,23 @@ function AuthFrame({ title, lead, children, footer }: { title: string; lead: str
   );
 }
 
-function DemoButton({ next }: { next: string }) {
-  const demo = useDemoLogin();
+/** Doar în modul fără server (`npm run dev:mock`): contul cu produsele de test. Pe site nu apare. */
+function MockLoginButton({ next }: { next: string }) {
+  const mock = useMockLogin();
   const navigate = useNavigate();
   return (
     <Button
       variant="secondary"
-      className="w-full"
-      disabled={demo.isPending}
+      className="mt-5 w-full"
+      disabled={mock.isPending}
       onClick={() =>
-        demo.mutate(undefined, {
-          onSuccess: (u) => {
-            toast(`Ești conectat în ${u.name}`);
-            navigate(next, { replace: true });
-          },
+        mock.mutate(undefined, {
+          onSuccess: () => navigate(next, { replace: true }),
           onError: (e) => toast.error(e.message),
         })
       }
     >
-      Intră în contul demo
+      Intră în contul de test
     </Button>
   );
 }
@@ -139,12 +137,7 @@ export function Login() {
           {login.isPending ? "Se verifică…" : "Intră în cont"}
         </Button>
       </form>
-      <div className="my-5 flex items-center gap-3 text-sm text-ink-2" aria-hidden="true">
-        <span className="h-px flex-1 bg-line" />
-        sau
-        <span className="h-px flex-1 bg-line" />
-      </div>
-      <DemoButton next={next} />
+      {import.meta.env.MODE === "mock" && <MockLoginButton next={next} />}
     </AuthFrame>
   );
 }
@@ -256,7 +249,7 @@ function RequestLink() {
       <AuthFrame title="Verifică emailul" lead={`Dacă ${sentTo} are cont la Tagwatch, ți-am trimis un link pentru o parolă nouă.`} footer={backToLogin}>
         <div className="flex flex-col gap-4 text-body text-ink-2">
           <p>Linkul merge o oră și o singură dată. Dacă nu-l vezi în câteva minute, uită-te și în Spam.</p>
-          {import.meta.env.MODE === "mock" && <p>În modul demo nu trimitem emailuri: linkul e în consola browserului.</p>}
+          {import.meta.env.MODE === "mock" && <p>Fără server nu trimitem emailuri: linkul e în consola browserului.</p>}
           <Button variant="secondary" className="w-full" onClick={() => setSentTo(null)}>
             Încearcă alt email
           </Button>

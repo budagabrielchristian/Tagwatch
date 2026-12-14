@@ -19,9 +19,6 @@ const SAME_PASSWORD = "Parola nouă trebuie să fie diferită de cea de acum.";
 import { endSession, publicUser, startSession } from "../session.ts";
 import { HOUR } from "../time.ts";
 
-/** Contul demonstrativ, creat de `npm run seed`. */
-export const DEMO_USER_ID = "u-demo";
-
 /** Încercări de conectare: 10 la 15 minute de la aceeași adresă. */
 const strict = { config: { rateLimit: { max: 10, timeWindow: "15 minutes" } } };
 
@@ -31,7 +28,7 @@ export const accountRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     (await db.select().from(users).where(sql`lower(${users.email}) = lower(${email})`).limit(1))[0];
 
   // Vizitatorul primește null, nu 401: nu e o eroare să nu ai cont.
-  app.get("/me", async (req) => (req.user ? publicUser(req.user) : null));
+  app.get("/me", async (req) => (req.user ? publicUser(req.user, deps.config.adminEmails) : null));
 
   app.post("/auth/register", strict, async (req, reply) => {
     const body = RegisterInput.safeParse(req.body);
@@ -50,7 +47,7 @@ export const accountRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
       })
       .returning();
     await startSession(deps, reply, user!.id);
-    return reply.code(201).send(publicUser(user!));
+    return reply.code(201).send(publicUser(user!, deps.config.adminEmails));
   });
 
   app.post("/auth/login", strict, async (req, reply) => {
@@ -61,14 +58,7 @@ export const accountRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     const ok = user ? await verifyPassword(user.passwordHash, body.data.password) : (await burnTime(body.data.password), false);
     if (!user || !ok) return reply.code(401).send({ error: "Emailul sau parola nu se potrivesc." });
     await startSession(deps, reply, user.id);
-    return publicUser(user);
-  });
-
-  app.post("/auth/demo", async (_req, reply) => {
-    const [demo] = deps.config.demoAccount ? await db.select().from(users).where(eq(users.id, DEMO_USER_ID)).limit(1) : [];
-    if (!demo) return reply.code(404).send({ error: "Contul demo nu e pornit pe serverul ăsta." });
-    await startSession(deps, reply, demo.id);
-    return publicUser(demo);
+    return publicUser(user, deps.config.adminEmails);
   });
 
   app.post("/auth/logout", async (req, reply) => {
@@ -118,7 +108,7 @@ export const accountRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     // Parola nouă închide toate sesiunile vechi, inclusiv pe ale cuiva care o știa pe cea veche.
     await db.delete(sessions).where(eq(sessions.userId, reset.userId));
     await startSession(deps, reply, reset.userId);
-    return publicUser(user!);
+    return publicUser(user!, deps.config.adminEmails);
   });
 
   app.patch("/me", async (req, reply) => {
@@ -140,7 +130,7 @@ export const accountRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
       .set({ ...(name ? { name: name.trim() } : {}), ...(email ? { email: email.trim() } : {}) })
       .where(eq(users.id, me.id))
       .returning();
-    return publicUser(user!);
+    return publicUser(user!, deps.config.adminEmails);
   });
 
   app.post("/me/password", strict, async (req, reply) => {
@@ -148,7 +138,7 @@ export const accountRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     if (!me) return;
     const body = ChangePasswordInput.safeParse(req.body);
     if (!body.success) return invalid(reply, body.error);
-    // Contul demo n-are parolă: și-o poate seta direct.
+    // Un cont fără parolă și-o poate seta direct.
     if (me.passwordHash && !(await verifyPassword(me.passwordHash, body.data.current))) {
       return reply.code(422).send({ error: "Parola de acum nu se potrivește.", field: "current" });
     }
@@ -192,6 +182,6 @@ export const accountRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
   app.get("/me/export", async (req, reply) => {
     const me = requireUser(req, reply);
     if (!me) return;
-    return { account: publicUser(me), settings: me.settings, ...(await exportFor(deps, me.id)) };
+    return { account: publicUser(me, deps.config.adminEmails), settings: me.settings, ...(await exportFor(deps, me.id)) };
   });
 };

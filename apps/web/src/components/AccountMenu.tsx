@@ -1,4 +1,4 @@
-import { LogOut, UserRound } from "lucide-react";
+import { LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Popover } from "radix-ui";
 import { useState } from "react";
@@ -45,6 +45,12 @@ export function AccountMenu({ user }: { user: User }) {
                   <UserRound size={17} aria-hidden="true" className="text-ink-2" />
                   Profilul meu
                 </Link>
+                {user.isAdmin && (
+                  <Link to="/admin" className={item} onClick={() => setOpen(false)}>
+                    <ShieldCheck size={17} aria-hidden="true" className="text-ink-2" />
+                    Admin: magazinele
+                  </Link>
+                )}
                 <button
                   type="button"
                   className={item}

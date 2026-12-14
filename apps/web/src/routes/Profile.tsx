@@ -26,6 +26,7 @@ import {
 } from "@/api/auth";
 import { api, ApiError } from "@/api/client";
 import { useTelegram } from "@/api/queries";
+import { ChannelPicker, telegramNote } from "@/components/alerts/ChannelPicker";
 import { Button } from "@/components/Button";
 import { STORE_NAME } from "@/components/StoreChip";
 import { Switch } from "@/components/Switch";
@@ -361,26 +362,32 @@ function SettingsPanel({ only }: { only: "notificari" | "preferinte" }) {
       {only === "notificari" && (
       <Section id="notificari" title="Notificări" lead="Unde și când primești alertele de preț.">
         <div className="divide-y divide-line">
-          <Row
-            title="Telegram"
-            detail={
-              telegram?.linked ? (
-                "Contul de Telegram e legat."
-              ) : (
-                <>
-                  Nu e legat încă.{" "}
-                  <Link to="/alerte" className="text-link underline-offset-4 hover:underline">
-                    Leagă-l din Alerte
-                  </Link>
-                </>
-              )
-            }
-          >
-            <Switch label="Alerte pe Telegram" checked={s.notifications.telegram} onCheckedChange={(v) => notif({ telegram: v })} />
-          </Row>
-          <Row title="Email" detail="Un email pentru fiecare alertă declanșată.">
-            <Switch label="Alerte pe email" checked={s.notifications.email} onCheckedChange={(v) => notif({ email: v })} />
-          </Row>
+          <div className="flex flex-col gap-3 pb-4">
+            <div>
+              <p id="channel-heading" className="text-body font-medium text-ink">
+                Canalele alertelor noi
+              </p>
+              <p className="mt-0.5 text-sm text-ink-2">
+                {s.notifications.channels.includes("telegram") && !telegram?.linked ? (
+                  <>
+                    {telegramNote(s.notifications.channels, telegram)}{" "}
+                    <Link to="/alerte" className="text-link underline-offset-4 hover:underline">
+                      Leagă Telegram din Alerte
+                    </Link>
+                  </>
+                ) : (
+                  "Email, Telegram sau amândouă. Le poți schimba la fiecare alertă."
+                )}
+              </p>
+            </div>
+            <div className="sm:w-80">
+              <ChannelPicker
+                value={s.notifications.channels}
+                onChange={(channels) => notif({ channels })}
+                labelledBy="channel-heading"
+              />
+            </div>
+          </div>
           <Row title="Rezumat săptămânal" detail="Lunea dimineața: ce s-a ieftinit și ce reduceri au fost false.">
             <Switch
               label="Rezumat săptămânal"

@@ -11,12 +11,17 @@ export type UserRow = typeof users.$inferSelect;
 export const COOKIE = "tw_session";
 const TTL = 30 * DAY;
 
-export const publicUser = (u: UserRow): User => ({
+/** Contul e admin când emailul lui e în `ADMIN_EMAILS`. */
+export const isAdminUser = (u: Pick<UserRow, "email"> | null | undefined, adminEmails: string[]) =>
+  !!u && adminEmails.includes(u.email.toLowerCase());
+
+export const publicUser = (u: UserRow, adminEmails: string[] = []): User => ({
   id: u.id,
   email: u.email,
   name: u.name,
   createdAt: u.createdAt.toISOString(),
   hasPassword: Boolean(u.passwordHash),
+  ...(isAdminUser(u, adminEmails) ? { isAdmin: true } : {}),
 });
 
 const cookieOptions = (deps: AppDeps, maxAgeSec: number) => ({

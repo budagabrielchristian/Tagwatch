@@ -77,7 +77,9 @@ describe("starea produselor", () => {
       { id: "a", store: "flip", externalId: "1", url: "https://flip.ro/magazin/x/y/1/", title: "Telefon X, 128 GB, Foarte bun", currency: "RON" },
       { id: "b", store: "flip", externalId: "2", url: "https://flip.ro/magazin/x/y/2/", title: "Telefon necitit", currency: "RON" },
     ]);
-    await t.database.db.execute(sql.raw(readFileSync(new URL("../drizzle/0011_flip_grades.sql", import.meta.url), "utf8")));
+    // Coloana `demo` a ieșit mai târziu (0016); fără produse demo, condiția ei nu mai schimbă nimic.
+    const migration = readFileSync(new URL("../drizzle/0011_flip_grades.sql", import.meta.url), "utf8").replace(/\s*AND p\."demo" = false/, "");
+    await t.database.db.execute(sql.raw(migration));
     expect(await productRow(t, "a")).toMatchObject({
       externalId: "1:foarte-bun", url: "https://flip.ro/magazin/x/y/1/?shape=Foarte%20bun", variant: "Foarte bun", title: "Telefon X, 128 GB",
     });

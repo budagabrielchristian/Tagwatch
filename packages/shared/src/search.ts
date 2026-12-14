@@ -349,6 +349,18 @@ function conditionInQuery(all: string[]): { rest: string[]; condition: ParsedQue
 }
 
 /**
+ * Bucățile unui cod de model lipit, ca să se poată căuta și pe ele: „qe65qn80h” (Samsung) → „65”, „qn80h”;
+ * „oled65c4” → „65”, „c4”; „65ur78003lk” (LG) → „65”, „ur78003lk”. Diagonala e de obicei în cod.
+ */
+export function modelParts(word: string): string[] {
+  const glued = /^([a-z]{1,5})(\d{2,3})([a-z][a-z0-9]*)$/.exec(word);
+  if (glued) return [glued[2]!, glued[3]!];
+  const sized = /^(\d{2,3})([a-z]{1,3}\d[a-z0-9]*)$/.exec(word);
+  if (sized) return [sized[1]!, sized[2]!];
+  return [];
+}
+
+/**
  * Cât de bine se potrivește un nume cu căutarea; mai mare e mai bun, 0 = nu se potrivește.
  * Cuvintele întregi bat începuturile („nike” înaintea lui „nikel”), tipul cerut urcă, accesoriile coboară.
  */
@@ -364,6 +376,8 @@ export function scoreTitle(
   const text = ` ${w.join(" ")} `;
   // Cine caută pantofi nu caută o carte cu „shoes” în titlu, oricât de bine s-ar potrivi numele.
   if (kind === "Cărți" && q.about && q.about !== "Cărți") return 0;
+  // Cuvintele numelui plus bucățile codurilor de model, doar pentru potrivirea termenilor.
+  const wm = [...w, ...w.flatMap(modelParts)];
   let score = 0;
   // La un cuvânt general de încălțăminte sau haine („adidași bărbați”), alt tip cunoscut nu are ce căuta.
   if (q.about === "Încălțăminte" && kind && kind !== q.about && kind !== "Accesorii") return 0;
@@ -378,8 +392,8 @@ export function scoreTitle(
   if (q.sneakers) score += w.some((x) => SNEAKER_TITLE.test(x)) ? 6 : w.some((x) => NOT_SNEAKERS.test(x)) ? -8 : 0;
   for (const t of q.terms) {
     const has = (a: string) => a.includes(" ") && text.includes(` ${a}`);
-    const exact = t.alts.some(has) || w.some((x) => x === t.word || t.alts.some((a) => x === a.replace("$", "")));
-    const prefix = exact || w.some((x) => t.alts.some((a) => keyMatches(x, a)));
+    const exact = t.alts.some(has) || wm.some((x) => x === t.word || t.alts.some((a) => x === a.replace("$", "")));
+    const prefix = exact || wm.some((x) => t.alts.some((a) => keyMatches(x, a)));
     if (t.kind) {
       if (kind === t.kind) score += 12;
       else if (prefix) score += 6;

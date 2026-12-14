@@ -1,6 +1,6 @@
-import { needsGrade, parseProductUrl, sizeKindFor, titleFromUrl, type SearchResult } from "@tagwatch/shared";
+import { isProfane, needsGrade, parseProductUrl, PROFANITY_WARNING, sizeKindFor, titleFromUrl, type SearchResult } from "@tagwatch/shared";
 import { useSettings } from "@/api/auth";
-import { ArrowLeft, Check, Link2, LoaderCircle, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, Check, Link2, OctagonAlert, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useNavigate } from "react-router";
@@ -98,7 +98,9 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
   }, [value]);
 
   const link = parseProductUrl(value.trim());
-  const search = useSearch(link ? "" : term);
+  // Cuvintele vulgare nu pleacă spre server: bara arată un avertisment în loc de rezultate.
+  const rude = !link && isProfane(value);
+  const search = useSearch(link || rude || isProfane(term) ? "" : term);
   // Un link fără mărime aleasă: întrebăm ce știm despre el, ca să cerem mărimea dacă produsul are.
   const preview = usePreview(link && !link.externalId.includes(":") ? link.canonicalUrl : null);
   /** Produsul pentru care se alege mărimea; null cât timp se vede lista de rezultate. */
@@ -109,11 +111,16 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
   const showAll = () => {
     const q = value.trim();
     if (q.length < 2) return;
+    if (rude) {
+      setOpen(true);
+      toast.warning(PROFANITY_WARNING);
+      return;
+    }
     reset();
     localInput.current?.blur();
     navigate(`/cautare?q=${encodeURIComponent(q)}`);
   };
-  const results: SearchResult[] = useMemo(() => (link ? [] : (search.data ?? [])), [link, search.data]);
+  const results: SearchResult[] = useMemo(() => (link || rude ? [] : (search.data ?? [])), [link, rude, search.data]);
   const count = link ? 1 : results.length;
   const short = !link && value.trim().length < 2;
   const showPanel = open && !short;
@@ -202,7 +209,8 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
       </label>
       <div
         className={cn(
-          "flex items-center gap-2 border focus-within:border-link focus-within:ring-4 focus-within:ring-accent/25",
+          "flex items-center gap-2 border focus-within:ring-4",
+          rude ? "!border-up focus-within:ring-up/25" : "focus-within:border-link focus-within:ring-accent/25",
           compact
             ? "h-11 rounded-xl border-white/12 bg-white/[0.06] pl-3.5 pr-1.5 hover:bg-white/[0.09]"
             : "h-16 rounded-2xl border-line-strong bg-surface pl-5 pr-2 shadow-[0_24px_60px_-28px_rgb(47_91_245/0.7)]",
@@ -223,6 +231,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
           aria-autocomplete="list"
           aria-activedescendant={showPanel && count > 0 && (picked || link) ? optionId(active) : undefined}
           aria-describedby={`${id}-hint`}
+          aria-invalid={rude || undefined}
           autoComplete="off"
           spellCheck={false}
           placeholder={compact ? "Caută un produs" : "căști, televizor 55 inch…"}
@@ -382,18 +391,24 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                   </Option>
                 ))}
 
-              {!link && search.isFetching && results.length === 0 && (
+              {rude && (
+                <li className="flex items-start gap-2.5 px-3 py-4 text-body text-up" role="alert">
+                  <OctagonAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  {PROFANITY_WARNING}
+                </li>
+              )}
+              {!link && !rude && search.isFetching && results.length === 0 && (
                 <li className="flex items-center gap-2 px-3 py-4 text-body text-ink-2" role="presentation">
                   <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
                   Căutăm în cele 10 magazine
                 </li>
               )}
-              {!link && !search.isFetching && search.isSuccess && results.length === 0 && (
+              {!link && !rude && !search.isFetching && search.isSuccess && results.length === 0 && (
                 <li className="px-3 py-4 text-body text-ink-2" role="presentation">
                   Niciun produs găsit pentru „{term.trim()}”. Încearcă alte cuvinte sau lipește linkul produsului.
                 </li>
               )}
-              {!link && search.isError && (
+              {!link && !rude && search.isError && (
                 <li className="px-3 py-4 text-body text-up" role="presentation">
                   Căutarea n-a mers. Încearcă din nou.
                 </li>

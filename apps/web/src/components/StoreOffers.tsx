@@ -48,15 +48,12 @@ export function cheaperElsewhere(offers: StoreOffer[]): StoreOffer | null {
  */
 export function StoreOffers({
   offers,
-  demo,
   variant,
   following = new Set<string>(),
   onTrackAll,
   trackingAll = false,
 }: {
   offers: StoreOffer[];
-  /** La produsele demonstrative magazinele nu au pagini reale, deci nu le legăm. */
-  demo: boolean;
   variant: string | null;
   /** Produsele pe care le urmărește deja utilizatorul (`productKey`), ca să le marcăm. */
   following?: Set<string>;
@@ -101,14 +98,15 @@ export function StoreOffers({
           {sorted.map((o) => {
             const diff = ownPrice != null && buyable(o) && !o.tracked ? o.priceBani! - ownPrice : null;
             const best = o === cheapest && offers.length > 1;
-            const Row = demo ? "div" : "a";
             return (
               <li key={o.productId ?? o.store} className="border-b border-line last:border-b-0">
-                <Row
-                  {...(demo ? {} : { href: o.url, target: "_blank", rel: "noopener noreferrer" })}
+                <a
+                  href={o.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className={cn(
                     "grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 rounded-xl px-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_7rem]",
-                    !demo && "group transition-colors duration-150 hover:bg-surface-2",
+                    "group transition-colors duration-150 hover:bg-surface-2",
                   )}
                 >
                   <span className="min-w-0">
@@ -168,27 +166,21 @@ export function StoreOffers({
                   </span>
 
                   <span className="col-span-2 inline-flex items-center gap-1 text-meta font-medium text-ink-2 sm:col-span-1 sm:justify-end">
-                    {demo ? (
-                      "demonstrativ"
-                    ) : (
-                      <>
-                        <span className="transition-colors duration-150 group-hover:text-ink">Deschide</span>
-                        <ArrowUpRight
-                          size={14}
-                          aria-hidden="true"
-                          className="transition-transform duration-150 group-hover:-translate-y-px group-hover:translate-x-px"
-                        />
-                        <span className="sr-only">pe {STORE_NAME[o.store]}</span>
-                      </>
-                    )}
+                    <span className="transition-colors duration-150 group-hover:text-ink">Deschide</span>
+                    <ArrowUpRight
+                      size={14}
+                      aria-hidden="true"
+                      className="transition-transform duration-150 group-hover:-translate-y-px group-hover:translate-x-px"
+                    />
+                    <span className="sr-only">pe {STORE_NAME[o.store]}</span>
                   </span>
-                </Row>
+                </a>
               </li>
             );
           })}
         </ul>
       )}
-      {onTrackAll && !demo && notFollowed.length > 0 && byName && (
+      {onTrackAll && notFollowed.length > 0 && byName && (
         <button
           type="button"
           disabled={trackingAll}

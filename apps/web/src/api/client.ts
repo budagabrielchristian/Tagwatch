@@ -85,10 +85,11 @@ export const api = {
   },
   register: (input: RegisterInput) => request("/auth/register", User, { method: "POST", ...json(input) }),
   login: (input: LoginInput) => request("/auth/login", User, { method: "POST", ...json(input) }),
-  loginDemo: () => request("/auth/demo", User, { method: "POST" }),
   forgotPassword: (input: ForgotPasswordInput) => request("/auth/forgot", null, { method: "POST", ...json(input) }),
   /** Parola nouă din linkul primit pe email; serverul deschide și sesiunea. */
   resetPassword: (input: ResetPasswordInput) => request("/auth/reset", User, { method: "POST", ...json(input) }),
+  /** Doar în modul fără server (`npm run dev:mock`): contul cu produsele de test ale mock-urilor. */
+  loginMock: () => request("/auth/demo", User, { method: "POST" }),
   logout: () => request("/auth/logout", null, { method: "POST" }),
   updateAccount: (input: UpdateAccountInput) => request("/me", User, { method: "PATCH", ...json(input) }),
   changePassword: (input: ChangePasswordInput) => request("/me/password", null, { method: "POST", ...json(input) }),
@@ -97,5 +98,4 @@ export const api = {
   settings: () => request("/me/settings", UserSettings),
   saveSettings: (input: UserSettings) => request("/me/settings", UserSettings, { method: "PUT", ...json(input) }),
   stats: () => request("/me/stats", UserStats),
-  showcase: () => request("/showcase", z.array(ProductSummary)),
 };

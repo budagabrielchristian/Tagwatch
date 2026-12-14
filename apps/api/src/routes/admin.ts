@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { AppDeps } from "../app.ts";
 import { catalogItems, catalogRuns, products, scrapeAttempts, storeChecks } from "../db/schema.ts";
 import { newId } from "../security.ts";
+import { isAdminUser } from "../session.ts";
 import { DAY } from "../time.ts";
 
 const HOSTS: Record<StoreCode, string> = {
@@ -55,7 +56,6 @@ export const adminRoutes = (deps: AppDeps) => async (app: FastifyInstance) => {
     const tracked = await db
       .select({ store: products.store, n: sql<number>`count(*)::int` })
       .from(products)
-      .where(eq(products.demo, false))
       .groupBy(products.store);
     const catalog = await db
       .select({ store: catalogItems.store, n: sql<number>`count(*)::int` })
@@ -99,7 +99,9 @@ export const adminRoutes = (deps: AppDeps) => async (app: FastifyInstance) => {
 
   app.get("/stores/health", () => storesHealth(false));
 
+  // Admin: un cont din `ADMIN_EMAILS` (conectat) sau tokenul din antet (scripturi, curl).
   const isAdmin = (req: FastifyRequest) => {
+    if (isAdminUser(req.user, deps.config.adminEmails)) return true;
     const expected = deps.config.adminToken;
     const given = req.headers["x-admin-token"];
     if (!expected || typeof given !== "string") return false;

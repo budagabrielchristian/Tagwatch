@@ -57,7 +57,6 @@ export async function findSameModel(db: Db, p: { id: string; store: StoreCode; t
             ...tokens.map((t) => sql`translate(lower(${products.title}), 'ăâîșşțţ', 'aaisstt') like ${`%${likeSafe(t)}%`}`),
             ne(products.store, p.store),
             sql`${products.state} <> 'gone'`,
-            sql`${products.demo} = false`,
           ),
         )
         .limit(100),

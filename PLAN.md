@@ -18,7 +18,7 @@ Actualizat: 10 decembrie 2026.
 - Frontend: **React + Tailwind v4 + Motion + TanStack Query**, în `apps/web`. Vorbește cu API-ul real prin proxy-ul Vite; `npm run dev:mock` îl pornește singur, pe MSW.
 - Conturi: **argon2id**, sesiuni în cookie `httpOnly`, apărare CSRF prin JSON obligatoriu + verificarea `Origin`.
 - **Imparțial, fără afilieri:** nu folosim programe de afiliere, feed-uri sau linkuri de afiliat (2Performant, Profitshare, Amazon Associates) și nu primim comision. Linkurile duc direct la magazin. Magazinele care interzic sau blochează scraping-ul intră doar printr-un acord direct de acces la date, fără comision.
-- Notificări: **email** (Resend sau Brevo) și **Telegram**. Deocamdată nimic nu pleacă: emailurile apar în consolă, Telegram răspunde `available: false`.
+- Notificări: **email** (Resend) și **Telegram** (bot cu `getUpdates`), unul sau amândouă pe fiecare alertă. Codul e gata; fără `RESEND_API_KEY` emailurile apar în consolă, iar fără `TELEGRAM_BOT_TOKEN` alertele pe Telegram pleacă pe email.
 - Teste: **Vitest** peste tot.
 
 **Magazinele s-au schimbat față de planul inițial.** eMAG interzice extragerea automată, Altex nu răspunde robotului nostru, iar Amazon dă acces doar prin API-ul de afiliați, pe care nu-l folosim. Am început cu magazinele care permit și răspund: Forit, Carrefour, Elefant, JYSK, Ozone, f64 și Mobexpert, plus Notino, mai instabil. About You (nu ne trimite produsul) și epantofi (termenii cer acord) au fost scoși, cu parserele păstrate. Analiza completă e în `docs/surse-scraping.md`.
@@ -52,9 +52,8 @@ apps/
     src/routes/        account.ts, products.ts, admin.ts (health + collect)
     src/worker.ts      scraper-ul în fundal (programare, retry, suspect, gone)
     src/db/schema.ts   schema Drizzle; drizzle/ are migrațiile
-    src/seed.ts        contul demo și vitrina (produse inventate, „demo” în link)
 packages/
-  shared/              scheme Zod, recunoașterea linkurilor, detectorul de reduceri, datele demo
+  shared/              scheme Zod, recunoașterea linkurilor, detectorul de reduceri, seriile de preț de test
   scraper/
     src/fetcher.ts     PoliteFetcher: robots, ritm, blocări, Retry-After
     src/stores/*.ts    un parser per magazin
@@ -76,7 +75,7 @@ products(id, store, external_id, url, title, currency,
          last_checked_at, next_check_at, last_error,
          failures, misses, suspect_price_bani,
          collect bool,                      -- urmărit fără utilizator, pentru istoric
-         showcase bool, demo bool, image_url)
+         image_url)
 
 price_points(product_id, day, price_bani, list_price_bani, in_stock)   -- un rând pe zi
 user_products(user_id, product_id)          -- un produs e comun tuturor celor care îl urmăresc
@@ -88,8 +87,8 @@ scrape_attempts(product_id, store, outcome, duration_ms, error, at)   -- păstra
 - **Un preț pe zi**, nu fiecare observație. Detectorul lucrează pe zile, iar `scrape_attempts` păstrează jurnalul tehnic.
 - **`list_price`** e prețul tăiat afișat de magazin, cât îl publică magazinul (`STORE_DATA` spune unde lipsește: Hornbach, Tefal, Autobon). Lipsa apare în interfață ca „Nu există date”, nu ca „fără reducere”.
 - **Mărimi:** un produs cu mărimi se urmărește **pe mărimea aleasă**, nu pe cea mai ieftină. Utilizatorul o alege la adăugare, iar prețul, stocul și alertele sunt ale ei. Preferințele de mărimi stau în profil.
-- **Pozele magazinelor doar prin link, nu copiate** (decizie din 10 decembrie 2026): păstrăm adresa pozei, iar browserul o cere de la magazin, fără referrer. Dacă un magazin obiectează, îi arătăm numele în loc de poză. Fără descrieri. Pozele din vitrina demo sunt fotografii libere, cu credite.
-- **Încă lipsesc:** `alerts_sent` (deduplicarea alertelor) și `discount_verdicts`/`price_daily` (verdictele se calculează acum la cerere, din `price_points`).
+- **Pozele magazinelor doar prin link, nu copiate** (decizie din 10 decembrie 2026): păstrăm adresa pozei, iar browserul o cere de la magazin, fără referrer. Dacă un magazin obiectează, îi arătăm numele în loc de poză. Fără descrieri.
+- **Încă lipsesc:** `discount_verdicts`/`price_daily` (verdictele se calculează acum la cerere, din `price_points`).
 
 ---
 
@@ -132,11 +131,7 @@ Gata: worker-ul în proces (vezi 3.2), coada în bază, citirea imediată a prod
 
 De făcut:
 
-- **Alerte**, evaluate imediat după salvarea prețului zilei:
-  - reguli: orice scădere (cu prag minim opțional), sub un preț țintă, revine în stoc;
-  - orele de liniște din setări (mesajele se amână, nu se pierd);
-  - anti-spam: `alerts_sent` unic pe (watch, zi) și cooldown de 24h, cu excepția cazului în care prețul coboară sub ultimul notificat;
-  - canale: email prin Resend/Brevo în locul `consoleMailer`; Telegram prin bot (@BotFather, token în `.env`).
+- ~~**Alerte**~~ Gata (14 decembrie 2026, `apps/api/src/alerts.ts`): evaluate după fiecare citire, față de citirea dinainte, deci aceeași stare nu trimite de două ori; coada `alert_events` amână mesajele din orele de liniște și le unește într-unul singur; email prin Resend, Telegram prin bot. Rămâne rezumatul săptămânal.
 - **Verdictele noaptea**, salvate, ca lista de produse să nu le recalculeze la fiecare cerere.
 - **Monitorizare:** pagina internă de health în frontend (API-ul există), Sentry pentru excepții.
 
@@ -180,7 +175,7 @@ Zilele fără stoc nu se numără ca date. Magazinele la care nu citim prețul t
 
 **Validare:**
 
-- Seriile sintetice cu verdict cunoscut (`packages/shared/src/demo.ts`) sunt teste și alimentează contul demo.
+- Seriile sintetice cu verdict cunoscut (`packages/shared/src/demo.ts`) sunt teste.
 - După prima campanie reală (reducerile de ianuarie) verifici manual 20–30 de cazuri.
 - Parametrii (30/90 de zile, 10%, de 2 ori) se calibrează pe date reale; sunt toți în `VERDICT_THRESHOLDS`.
 
@@ -190,12 +185,12 @@ Zilele fără stoc nu se numără ca date. Magazinele la care nu citim prețul t
 
 Contractul e în `packages/shared/src/schemas.ts`. API-ul real și mock-urile MSW răspund la aceleași rute:
 
-- **Conturi:** `/api/me` (GET, PATCH, DELETE), `/api/auth/register|login|demo|logout|forgot|reset`, `/api/me/password|settings|stats|export`.
+- **Conturi:** `/api/me` (GET, PATCH, DELETE), `/api/auth/register|login|logout|forgot|reset`, `/api/me/password|settings|stats|export`.
 - **Produse:** `GET/POST /api/products`, `GET/DELETE /api/products/:id` (orice produs se poate vedea cu cont; `tracked: false` când nu-l urmărești), `POST /api/products/open` (pagina unui produs din catalog, fără să-l urmărești; cel mult 60 de produse noi pe oră pe cont), `POST /api/products/:id/refresh` (cel mult o dată la 5 minute), `GET /api/preview?url=` (titlu, preț și mărimi pentru un link lipit), `GET /api/search?q=` (produsele urmărite, apoi catalogul din sitemap-uri; marcate `source: "catalog"`, fără preț), `GET /api/showcase`.
 - **Alerte:** `GET/PUT /api/watches`, `PATCH/DELETE /api/watches/:id`, `/api/channels/telegram[/link|confirm|unlink]`.
 - **Intern:** `GET /api/stores/health` (și mărimea catalogului), `POST /api/admin/collect`, `POST /api/admin/catalog/refresh`.
 
-Pagini: acasă (vitrina pentru vizitatori, lista proprie pentru cei conectați), căutare cu filtre `/cautare` (magazin, mărime, sortare, reducere), detaliul produsului (grafic, verdict, prețul în fiecare magazin, alertă), alerte, profil (setări, mărimi, statistici, export, ștergere), conectare și cont nou.
+Pagini: acasă (căutarea pentru vizitatori, lista proprie pentru cei conectați), produsele mele `/produse` (filtre în stânga: categorie, magazin, stare, alertă, reduse, stoc; ordonare după preț), căutare cu filtre `/cautare` (magazin, mărime, sortare, reducere), detaliul produsului (grafic, verdict, prețul în fiecare magazin, alertă), alerte, profil (setări, mărimi, statistici, export, ștergere), conectare și cont nou.
 
 **Lipsesc în frontend:** pagina „Ai uitat parola?” (`/resetare-parola?token=…`, API-ul e gata), pagina de health per magazin, paginile legale.
 
@@ -212,10 +207,10 @@ Ce urmează, în ordine. Fiecare fază e utilă singură; ordinea vine din ce ne
 
 | Faza | Ce livrezi | De ce acum |
 |---|---|---|
-| 1 | **Găzduire și colectare:** VPS cu Docker (API + Postgres), HTTPS, `SECURE_COOKIES=1`, `DEMO_ACCOUNT=0`, backup zilnic; serverul pornit non-stop, cu 50–100 de produse urmărite pe magazin | Verdictul are nevoie de 30–90 de zile de istoric, iar fiecare zi fără server e istoric pierdut. Postgres scoate și ultimele încetiniri (PGlite rulează în firul serverului). Reducerile de ianuarie trebuie prinse. |
+| 1 | **Găzduire și colectare:** VPS cu Docker (API + Postgres), HTTPS, `SECURE_COOKIES=1`, backup zilnic; serverul pornit non-stop, cu 50–100 de produse urmărite pe magazin | Verdictul are nevoie de 30–90 de zile de istoric, iar fiecare zi fără server e istoric pierdut. Postgres scoate și ultimele încetiniri (PGlite rulează în firul serverului). Reducerile de ianuarie trebuie prinse. |
 | 2 | ~~**Prețul tăiat la magazinele „simple”**~~ Gata (13 decembrie 2026), împreună cu Elefant, epantofi și JYSK; lipsește la Hornbach, Tefal, Autobon și Motivi (README, punctul 2; detalii în `docs/surse-scraping.md`) | Fără preț tăiat nu există verdict. E diferența dintre „urmărim prețul” și „spunem dacă reducerea e reală”. |
-| 3 | **Trimiterea alertelor:** evaluarea regulilor după fiecare citire, ore de liniște, fără dubluri; email (Resend sau Brevo) și Telegram | Alertele sunt motivul pentru care cineva își face cont; acum se salvează, dar nu pleacă. |
-| 4 | **Ținerea magazinelor în viață:** făcut pe 13 decembrie: verificarea zilnică a 3 produse cunoscute pe magazin (`store-check.ts`), alertă pe email (`ALERT_EMAIL`) când starea se schimbă, pagina `/admin`. HTML-ul eșecurilor nu-l păstrăm (copii ale paginilor magazinului). Rămâne doar serviciul de email, din faza 3 | Cu 25 de magazine, unul se strică aproape sigur în fiecare lună; fără verificare aflăm de la utilizatori. |
+| 3 | ~~**Trimiterea alertelor**~~ Gata în cod (14 decembrie 2026): reguli după fiecare citire, ore de liniște, fără dubluri, email (Resend), Telegram sau amândouă la fiecare alertă. Rămân cheia Resend cu domeniul verificat și botul de la @BotFather | Alertele sunt motivul pentru care cineva își face cont. |
+| 4 | **Ținerea magazinelor în viață:** făcut pe 13 decembrie: verificarea zilnică a 3 produse cunoscute pe magazin (`store-check.ts`), alertă pe email (`ALERT_EMAIL`) când starea se schimbă, pagina `/admin`. HTML-ul eșecurilor nu-l păstrăm (copii ale paginilor magazinului). Emailul pleacă odată cu cheia Resend, din faza 3 | Cu 25 de magazine, unul se strică aproape sigur în fiecare lună; fără verificare aflăm de la utilizatori. |
 | 5 | **Mai multe magazine, după efort:** termenii citiți de mână: Intimissimi, KIKO, Meli Melo, Dormeo, BSB; magazinele fără sitemap cu produse găsit automat (README, punctul 5). Făcut pe 13 decembrie: sitemap-urile `.gz`, Lidl și Motivi; ceilalți 15 din vechile grupe (a)–(c) au termeni care cer acord și au trecut la faza 6 | Lista de candidați „ușori” s-a terminat: restul cer muncă de mână sau acord. Fiecare magazin intră doar după regulile din `docs/surse-scraping.md`. |
 | 6 | **Cereri de acces fără comision:** eMAG, Altex, Flanco, Dedeman, Decathlon, Libris, iStyle, About You și ceilalți din „Doar cu acordul lor” | Răspunsurile durează săptămâni; scrisoarea se poate trimite oricând, în paralel cu restul. |
 | 7 | **Ce face Tagwatch diferit, pe pagini publice:** verificarea regulii celor 30 de zile pe fiecare produs redus; prețul de azi față de intervalul obișnuit; pagina „Scăderi reale”; scorul de sinceritate al fiecărui magazin; raportul de reduceri reale (Black Friday, ianuarie) | Are nevoie de istoric (faza 1) și de prețul tăiat (faza 2). Aduce vizitatori fără cont și presă. |

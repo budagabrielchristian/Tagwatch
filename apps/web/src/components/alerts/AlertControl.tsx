@@ -1,4 +1,4 @@
-import type { ProductSummary, WatchRule } from "@tagwatch/shared";
+import type { AlertChannel, ProductSummary, WatchRule } from "@tagwatch/shared";
 import { AnimatePresence, motion, useDragControls } from "motion/react";
 import { Dialog, Popover } from "radix-ui";
 import { useState, type ComponentProps, type ReactNode } from "react";
@@ -9,6 +9,7 @@ import { useMediaQuery } from "@/lib/hooks";
 import { popFromOrigin } from "@/motion/presets";
 import { dur, ease, spring } from "@/motion/tokens";
 import { AlertForm } from "./AlertForm";
+import { channelsText, telegramNote } from "./ChannelPicker";
 import { BellButton } from "./BellButton";
 
 type Product = Pick<ProductSummary, "id" | "title" | "priceBani" | "currency" | "inStock" | "watching">;
@@ -36,21 +37,16 @@ export function AlertControl({ product }: { product: Product }) {
   const upsert = useUpsertWatch();
   const existing = watches?.find((w) => w.productId === product.id);
 
-  const onSubmit = (rule: WatchRule, minDropPct: number | null) => {
+  const onSubmit = (rule: WatchRule, minDropPct: number | null, channels: AlertChannel[]) => {
     upsert.mutate(
-      { productId: product.id, rule, minDropPct },
+      { productId: product.id, rule, minDropPct, channels },
       { onError: (e) => toast.error(e.message) },
     );
     setOpen(false);
     // Acțiune secundară + peak-end: clopoțelul sună, iar confirmarea închide momentul frumos.
     setRing((r) => r + 1);
     toast(confirmation(rule, product), {
-      description:
-        telegram && !telegram.available
-          ? "Alerta e salvată. Trimiterea mesajelor pornește în curând."
-          : telegram?.linked
-            ? "Primești mesajul pe Telegram."
-            : "Leagă Telegram din pagina Alerte ca să primești mesajele.",
+      description: telegramNote(channels, telegram) ?? `Primești mesajul pe ${channelsText(channels)}.`,
     });
   };
 

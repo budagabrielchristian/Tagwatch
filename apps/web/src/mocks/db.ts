@@ -3,6 +3,7 @@ import {
   SIMPLE_STORES,
   type SimpleStoreCode,
   computeVerdict,
+  kindOf,
   parseProductUrl,
   titleFromUrl,
   todayIso,
@@ -56,9 +57,9 @@ const nowIso = () => new Date().toISOString();
 function seedWatches(): Watch[] {
   const t = new Date(Date.now() - 86400e3 * 20).toISOString();
   return [
-    { id: "w-demo-1", productId: "demo-headphones", rule: { kind: "any_drop" }, minDropPct: null, active: true, createdAt: t },
-    { id: "w-demo-2", productId: "demo-blocks", rule: { kind: "below", targetBani: 59999 }, minDropPct: null, active: true, createdAt: t },
-    { id: "w-demo-3", productId: "demo-stickvac", rule: { kind: "restock" }, minDropPct: null, active: true, createdAt: t },
+    { id: "w-demo-1", productId: "demo-headphones", rule: { kind: "any_drop" }, minDropPct: null, active: true, channels: ["email"], createdAt: t },
+    { id: "w-demo-2", productId: "demo-blocks", rule: { kind: "below", targetBani: 59999 }, minDropPct: null, active: true, channels: ["email"], createdAt: t },
+    { id: "w-demo-3", productId: "demo-stickvac", rule: { kind: "restock" }, minDropPct: null, active: true, channels: ["email"], createdAt: t },
   ];
 }
 
@@ -173,6 +174,7 @@ function summarize(p: StoredProduct): ProductSummary {
     addedAt: p.addedAt,
     imageUrl: p.imageUrl ?? null,
     variant: p.variant ?? null,
+    category: kindOf(p.title),
   };
 }
 
@@ -273,22 +275,7 @@ function offersFor(p: StoredProduct, s: ProductSummary): StoreOffer[] {
   return [own, ...others];
 }
 
-/** Produsele demonstrative pe care le vede oricine, și fără cont: câte unul din fiecare verdict. */
-const SHOWCASE = ["demo-headphones", "demo-tv", "demo-laptop", "demo-robot"];
-
 export const db = {
-  showcase(): ProductSummary[] {
-    return seeded.filter((p) => SHOWCASE.includes(p.id)).map((p) => ({ ...summarize(p), watching: false }));
-  },
-
-  /** Detaliul unui produs din vitrină, pentru vizitatori. */
-  showcaseDetail(id: string): ProductDetail | null {
-    const p = SHOWCASE.includes(id) ? seeded.find((x) => x.id === id) : undefined;
-    if (!p) return null;
-    const s = { ...summarize(p), watching: false };
-    return { ...s, history: p.history, offers: offersFor(p, s) };
-  },
-
   /** Cifrele din profil, calculate din produsele utilizatorului. */
   stats(): UserStats {
     const items = all().map(summarize);
@@ -429,6 +416,7 @@ export const db = {
       productId: input.productId,
       rule: input.rule,
       minDropPct: input.minDropPct,
+      channels: input.channels ?? ["email"],
       active: true,
       createdAt: existing?.createdAt ?? nowIso(),
     };
@@ -451,24 +439,24 @@ export const db = {
   },
 
   telegram(): TelegramChannel {
-    return { ...state.telegram, available: true };
+    return { ...state.telegram, available: true, botUsername: "TagwatchAlerteBot" };
   },
 
   telegramLink(): TelegramChannel {
     state.telegram = { linked: false, code: `TW-${Math.floor(1000 + Math.random() * 9000)}` };
     save();
-    return { ...state.telegram, available: true };
+    return { ...state.telegram, available: true, botUsername: "TagwatchAlerteBot" };
   },
 
   telegramConfirm(): TelegramChannel {
     if (state.telegram.code) state.telegram = { linked: true, code: null };
     save();
-    return { ...state.telegram, available: true };
+    return { ...state.telegram, available: true, botUsername: "TagwatchAlerteBot" };
   },
 
   telegramUnlink(): TelegramChannel {
     state.telegram = { linked: false, code: null };
     save();
-    return { ...state.telegram, available: true };
+    return { ...state.telegram, available: true, botUsername: "TagwatchAlerteBot" };
   },
 };

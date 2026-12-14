@@ -3,6 +3,7 @@ import { AlertTriangle, Check, Clock, Minus, RefreshCw, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AdminDenied, adminApi, adminToken, storeState, type Level, type StoreHealth } from "@/api/admin";
+import { useMe } from "@/api/auth";
 import { Button } from "@/components/Button";
 import { STORE_NAME } from "@/components/StoreChip";
 import { cn } from "@/lib/cn";
@@ -20,9 +21,15 @@ const LEVEL: Record<Level, { label: string; icon: typeof Check; className: strin
 
 const count = new Intl.NumberFormat("ro-RO");
 
-/** Starea tuturor magazinelor: cu bifă cele care merg, cu problema scrisă la celelalte. Cere tokenul de admin. */
+/**
+ * Starea tuturor magazinelor: cu bifă cele care merg, cu problema scrisă la celelalte.
+ * Un cont de admin intră direct; altfel pagina cere tokenul de admin.
+ */
 export function Admin() {
+  const { data: me, isLoading } = useMe();
   const [token, setToken] = useState(adminToken.get());
+  if (isLoading) return null;
+  if (me?.isAdmin) return <StoresBoard onDenied={() => toast.error("Contul nu mai e admin.")} />;
   if (!token) return <TokenForm onSave={setToken} />;
   return (
     <StoresBoard

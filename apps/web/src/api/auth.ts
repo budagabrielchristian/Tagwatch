@@ -6,7 +6,6 @@ export const authKeys = {
   me: ["me"] as const,
   settings: ["me", "settings"] as const,
   stats: ["me", "stats"] as const,
-  showcase: ["showcase"] as const,
 };
 
 /** Cine e conectat. `undefined` cât se încarcă, `null` pentru vizitatori. */
@@ -16,7 +15,7 @@ export function useMe() {
 
 /** La schimbarea contului, datele contului vechi nu trebuie să mai apară nicăieri. */
 function switchAccount(qc: QueryClient, user: User | null) {
-  qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" && q.queryKey[0] !== "showcase" });
+  qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
   qc.removeQueries({ queryKey: authKeys.settings });
   qc.removeQueries({ queryKey: authKeys.stats });
   qc.setQueryData(authKeys.me, user);
@@ -39,11 +38,6 @@ export function useForgotPassword() {
 export function useResetPassword() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: api.resetPassword, onSuccess: (u) => switchAccount(qc, u) });
-}
-
-export function useDemoLogin() {
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: api.loginDemo, onSuccess: (u) => switchAccount(qc, u) });
 }
 
 export function useLogout() {
@@ -97,13 +91,16 @@ export function useSaveSettings() {
   });
 }
 
+/** Doar în modul fără server: intră în contul de test al mock-urilor. */
+export function useMockLogin() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.loginMock, onSuccess: (u) => switchAccount(qc, u) });
+}
+
 export function useStats() {
   return useQuery({ queryKey: authKeys.stats, queryFn: api.stats });
 }
 
-export function useShowcase(enabled: boolean) {
-  return useQuery({ queryKey: authKeys.showcase, queryFn: api.showcase, enabled, staleTime: 5 * 60_000 });
-}
 
 /** Inițialele pentru avatar: „Ana Pop” → „AP”. */
 export function initials(name: string) {

@@ -2,7 +2,9 @@ import {
   compareSizes,
   CONDITION_LABEL,
   CONDITIONS,
+  isProfane,
   needsGrade,
+  PROFANITY_WARNING,
   SIZE_OPTIONS,
   sizeKindFor,
   type Condition,
@@ -11,7 +13,7 @@ import {
 } from "@tagwatch/shared";
 import { Check, SlidersHorizontal, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useSettings } from "@/api/auth";
@@ -21,7 +23,8 @@ import { SizePicker, sizeKey, type SearchPick } from "@/components/ProductSearch
 import { ConditionBadge } from "@/components/ConditionBadge";
 import { ProductPhoto } from "@/components/ProductPhoto";
 import { STORE_NAME } from "@/components/StoreChip";
-import { Switch } from "@/components/Switch";
+import { CheckRow, Group, Toggle } from "@/components/Filters";
+import { SortMenu } from "@/components/SortMenu";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatPct } from "@/lib/format";
 import { dur, ease } from "@/motion/tokens";
@@ -140,7 +143,9 @@ function facet(results: SearchResult[], pick: (r: SearchResult) => string | null
 
 export function Search() {
   const { filters: f, update, toggle } = useFilters();
-  const { data: results, isPending, isError } = useSearchAll(f.q);
+  // O căutare vulgară (scrisă direct în adresă) nu pleacă spre server.
+  const rude = isProfane(f.q);
+  const { data: results, isPending, isError } = useSearchAll(rude ? "" : f.q);
   const { data: settings } = useSettings();
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -179,6 +184,15 @@ export function Search() {
     );
   }
 
+  if (rude) {
+    return (
+      <div className="rounded-lg bg-surface-2 px-6 py-16 text-center" role="alert">
+        <h1 className="text-xl font-medium text-up">Căutarea n-a pornit</h1>
+        <p className="mt-2 text-ink-2">{PROFANITY_WARNING}</p>
+      </div>
+    );
+  }
+
   const panel = (
     <FilterPanel
       all={all}
@@ -212,21 +226,7 @@ export function Search() {
             <SlidersHorizontal size={16} aria-hidden="true" />
             Filtre{activeCount ? ` (${activeCount})` : ""}
           </button>
-          <label className="flex items-center gap-2 text-body text-ink-2">
-            <span className="hidden sm:inline">Ordonează</span>
-            <select
-              value={f.sort}
-              onChange={(e) => update({ sort: e.target.value === "relevanta" ? null : e.target.value })}
-              aria-label="Ordonează rezultatele"
-              className={cn(inputClass, "h-11 w-auto cursor-pointer pr-8 [color-scheme:dark]")}
-            >
-              {SORTS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SortMenu value={f.sort} options={SORTS} onChange={(v) => update({ sort: v === "relevanta" ? null : v })} />
         </div>
       </header>
 
@@ -245,7 +245,7 @@ export function Search() {
       </AnimatePresence>
 
       <div className="grid items-start gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <aside aria-label="Filtre" className="sticky top-24 hidden max-h-[calc(100vh-7rem)] overflow-y-auto pr-1 lg:block">
+        <aside aria-label="Filtre" className="sticky top-24 hidden max-h-[calc(100vh-7rem)] overflow-y-auto overflow-x-hidden pr-1 pl-1 -ml-1 lg:block">
           {panel}
         </aside>
 
@@ -491,36 +491,6 @@ function FilterPanel({
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <fieldset className="flex flex-col gap-1.5">
-      <legend className="mb-2 text-body font-medium text-ink">{title}</legend>
-      {children}
-    </fieldset>
-  );
-}
-
-function CheckRow({ label, count, checked, onChange }: { label: string; count: number; checked: boolean; onChange: () => void }) {
-  return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 text-body text-ink/85 transition-colors duration-150 hover:bg-surface-2">
-      <input type="checkbox" checked={checked} onChange={onChange} className="h-4 w-4 accent-[var(--c-accent)]" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="text-meta tabular-nums text-ink-2">{count}</span>
-    </label>
-  );
-}
-
-function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        <p className="text-body font-medium text-ink">{label}</p>
-        <p className="mt-0.5 text-meta text-ink-2">{hint}</p>
-      </div>
-      <Switch label={label} checked={checked} onCheckedChange={onChange} />
-    </div>
-  );
-}
 
 /** Două câmpuri, aplicate la ieșirea din câmp sau la Enter, ca lista să nu sară la fiecare cifră. */
 function PriceRange({ min, max, onChange }: { min: number | null; max: number | null; onChange: (min: number | null, max: number | null) => void }) {

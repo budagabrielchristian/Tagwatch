@@ -34,7 +34,11 @@ The plan lives in `PLAN.md`, the to-do list in `README.md` ("Ce a rămas de făc
   - `src/worker.ts`: reads due products; `kick(id)` reads one now, ahead of everything else.
   - `src/catalog.ts`: weekly sitemap catalog, one store at a time, only new or changed rows written.
   - `src/store-check.ts`: daily check of 3 known products per store; emails `ALERT_EMAIL` when a store's state changes.
-    Shown on the web page `/admin` (asks for `ADMIN_TOKEN`).
+  - `src/alerts.ts`: after each reading the worker queues the user alerts that fire (`alert_events`, held during quiet
+    hours); `AlertSender` sends them by email (Resend, else the console) or Telegram (`src/telegram.ts`, a
+    `getUpdates` bot that links accounts with `/start <code>`). Each watch has its own channels (email, Telegram or both).
+    Shown on the web page `/admin`: accounts whose email is in `ADMIN_EMAILS` open it directly ("Admin" in the
+    account menu); anyone else is asked for `ADMIN_TOKEN`.
   - `src/routes/products.ts`: products, search (tracked first, then catalog), `POST /products/open`.
 - `packages/scraper`: `PoliteFetcher` (lanes `page` and `bulk`; `priority: "high"` for a user waiting), one parser
   per store in `src/stores/`, plus the table-driven "simple" stores.
@@ -77,4 +81,3 @@ The plan lives in `PLAN.md`, the to-do list in `README.md` ("Ce a rămas de făc
   - `POST /api/admin/catalog/refresh {"stores": [...]}`: re-read the catalog now.
   - `GET /api/stores/health`: per-store state and catalog size (no token needed).
   - `GET /api/admin/stores`: the same, with the daily check's problems; `POST /api/admin/stores/check {"stores": [...]}` checks now.
-- Demo login: `POST /api/auth/demo`, when `DEMO_ACCOUNT` is on.

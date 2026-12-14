@@ -113,6 +113,34 @@
       "when": 1797171852650,
       "tag": "0015_drop_epantofi",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797247814623,
+      "tag": "0016_drop_demo",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797248385830,
+      "tag": "0017_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797249576521,
+      "tag": "0018_alert_channels",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797249583640,
+      "tag": "0019_drop_alert_channel",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,9 @@ import {
   conditionOf,
   hasGrades,
   kindOf,
+  isProfane,
   LIVE_STORES,
+  PROFANITY_WARNING,
   needsGrade,
   parseQuery,
   scoreTitle,
@@ -40,7 +42,6 @@ import { asSearchResult, conditionFor, detail, formatVariant, historyFor, ownOff
 import { findSameModel } from "../matches.ts";
 import { newId } from "../security.ts";
 import { MINUTE, todayRo } from "../time.ts";
-import { DEMO_USER_ID } from "./account.ts";
 
 /** Litere mici, fără diacritice (inclusiv ş/ţ cu sedilă). Aceeași transformare ca `translate` din căutare. */
 /** Tipul produsului pentru filtre; Okian vinde doar cărți („Nike Football Boots” e o carte). */
@@ -164,13 +165,13 @@ async function trackedRows(deps: AppDeps, userId: string, productId?: string) {
 async function markViewed(deps: AppDeps, p: ProductRow): Promise<ProductRow> {
   const now = new Date();
   const stale = !p.lastCheckedAt || now.getTime() - p.lastCheckedAt.getTime() > 20 * 60 * MINUTE;
-  const readNow = !p.demo && stale && (p.state === "queued" || p.state === "done" || p.state === "failed") && p.nextCheckAt > now;
+  const readNow = stale && (p.state === "queued" || p.state === "done" || p.state === "failed") && p.nextCheckAt > now;
   const [row] = await deps.db
     .update(products)
     .set(readNow ? { viewedAt: now, nextCheckAt: now } : { viewedAt: now })
     .where(eq(products.id, p.id))
     .returning();
-  if (!p.demo) deps.worker.kick(p.id);
+  deps.worker.kick(p.id);
   return row ?? p;
 }
 
@@ -182,8 +183,8 @@ const offerKicks = new Map<string, number>();
  * preț recent se citesc acum, o dată: cineva s-a uitat la produs, deci e o citire la cerere, nu în masă.
  */
 async function withOffers(deps: AppDeps, d: ProductDetail, p: ProductRow, userId: string): Promise<ProductDetail> {
-  // Mărimile (încălțăminte, haine) nu se potrivesc după nume; produsele demo n-au magazine reale.
-  if (p.demo || (p.variant && !hasGrades(p.store))) return d;
+  // Mărimile (încălțăminte, haine) nu se potrivesc după nume.
+  if (p.variant && !hasGrades(p.store)) return d;
   const { db } = deps;
   const matches = await findSameModel(db, p);
   if (!matches.length) return d;
@@ -287,6 +288,8 @@ const toWatch = (w: typeof watches.$inferSelect): Watch => ({
   rule: w.rule,
   minDropPct: w.minDropPct,
   active: w.active,
+  channels: w.channels,
+  lastSentAt: w.lastSentAt?.toISOString() ?? null,
   createdAt: w.createdAt.toISOString(),
 });
 
@@ -302,12 +305,6 @@ const PREVIEW_TTL = 15 * MINUTE;
 export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => {
   const { db } = deps;
 
-  /** Vitrina publică: produsele demonstrative, vizibile și fără cont. */
-  app.get("/showcase", async () => {
-    const rows = await db.select().from(products).where(eq(products.showcase, true)).orderBy(desc(products.createdAt));
-    return summaries(db, rows.map((p) => ({ product: p, addedAt: p.createdAt })), null);
-  });
-
   app.get("/products", async (req, reply) => {
     const me = requireUser(req, reply);
     if (!me) return;
@@ -319,13 +316,10 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
       const [row] = await trackedRows(deps, req.user.id, req.params.id);
       if (row) return withOffers(deps, await detail(db, row.product, row.addedAt, req.user.id), row.product, req.user.id);
     }
-    // Produsele din vitrină se pot deschide de oricine.
-    const [shown] = await db.select().from(products).where(and(eq(products.id, req.params.id), eq(products.showcase, true))).limit(1);
-    if (shown && !req.user) return detail(db, shown, shown.createdAt, null);
     if (!req.user) return reply.code(401).send({ error: "Conectează-te ca să continui." });
     // Orice alt produs se poate vedea cu cont, fără să-l urmărești: prețul și istoricul sunt ale magazinului, nu ale cuiva.
     const [any] = await db.select().from(products).where(eq(products.id, req.params.id)).limit(1);
-    if (!any || (any.demo && req.user.id !== DEMO_USER_ID)) return reply.code(404).send({ error: "Produsul nu există." });
+    if (!any) return reply.code(404).send({ error: "Produsul nu există." });
     const viewed = await markViewed(deps, any);
     return { ...(await withOffers(deps, await detail(db, viewed, viewed.createdAt, req.user.id), viewed, req.user.id)), tracked: false };
   });
@@ -383,6 +377,8 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
   app.get<{ Querystring: { q?: string; all?: string } }>("/search", async (req, reply) => {
     const me = requireUser(req, reply);
     if (!me) return;
+    // Bara de căutare nu trimite cuvinte vulgare; dacă vin totuși (direct la API), răspundem cu avertismentul.
+    if (isProfane(req.query.q ?? "")) return reply.code(400).send({ error: PROFANITY_WARNING });
     const query = parseQuery(req.query.q ?? "");
     if (!query.required.length && !query.condition) return [];
     const wanted = (c: Condition) =>
@@ -407,8 +403,6 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
             or(...t.alts.map((a) => sql`translate(lower(${products.title}), 'ăâîșşțţ', 'aaisstt') like ${`%${likeSafe(a.replace("$", ""))}%`}`)),
           ),
           stores.length ? inArray(products.store, stores) : undefined,
-          // Produsele demo (linkuri inventate) le vede doar contul demo.
-          me.id === DEMO_USER_ID ? undefined : eq(products.demo, false),
           sql`${products.state} <> 'gone'`,
         ),
       )
@@ -622,7 +616,7 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     let p: ProductRow = row.product;
     // Un magazin care ne-a blocat se reîncearcă singur la ora stabilită; un produs scos de pe site nu are ce verifica.
     const recent = p.lastCheckedAt && Date.now() - p.lastCheckedAt.getTime() < MANUAL_REFRESH_GAP;
-    if (!p.demo && p.state !== "blocked" && p.state !== "gone" && p.state !== "fetching" && !recent) {
+    if (p.state !== "blocked" && p.state !== "gone" && p.state !== "fetching" && !recent) {
       [p] = (await db.update(products).set({ state: "queued", nextCheckAt: new Date() }).where(eq(products.id, p.id)).returning()) as [ProductRow];
       deps.worker.kick(p.id);
     }
@@ -655,10 +649,17 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     if (!tracked) return reply.code(404).send({ error: "Produsul nu există." });
     const [w] = await db
       .insert(watches)
-      .values({ id: newId("w"), userId: me.id, productId: body.data.productId, rule: body.data.rule, minDropPct: body.data.minDropPct })
+      .values({
+        id: newId("w"),
+        userId: me.id,
+        productId: body.data.productId,
+        rule: body.data.rule,
+        minDropPct: body.data.minDropPct,
+        channels: body.data.channels,
+      })
       .onConflictDoUpdate({
         target: [watches.userId, watches.productId],
-        set: { rule: body.data.rule, minDropPct: body.data.minDropPct, active: true },
+        set: { rule: body.data.rule, minDropPct: body.data.minDropPct, channels: body.data.channels, active: true },
       })
       .returning();
     return toWatch(w!);
@@ -684,14 +685,5 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     return reply.code(204).send();
   });
 
-  /** Telegram vine într-o versiune următoare; deocamdată contul apare nelegat. */
-  app.get("/channels/telegram", async (req, reply) => {
-    if (!requireUser(req, reply)) return;
-    return { linked: false, code: null, available: false };
-  });
-  app.post("/channels/telegram/:action", async (req, reply) => {
-    if (!requireUser(req, reply)) return;
-    return reply.code(501).send({ error: "Alertele pe Telegram vin într-o versiune viitoare." });
-  });
 
 };

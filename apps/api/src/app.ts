@@ -6,9 +6,11 @@ import type { Config } from "./config.ts";
 import type { Db } from "./db/index.ts";
 import { accountRoutes } from "./routes/account.ts";
 import { adminRoutes } from "./routes/admin.ts";
+import { channelRoutes } from "./routes/channels.ts";
 import { productRoutes } from "./routes/products.ts";
 import { currentUser, type UserRow } from "./session.ts";
 import type { Mailer } from "./mailer.ts";
+import type { TelegramBot } from "./telegram.ts";
 import type { StoreChecker } from "./store-check.ts";
 import type { CatalogIndexer } from "./catalog.ts";
 import type { Worker } from "./worker.ts";
@@ -22,6 +24,8 @@ export interface AppDeps {
   /** Verificarea zilnică a magazinelor; lipsește în teste și când worker-ul e oprit. */
   storeChecker?: StoreChecker;
   mailer: Mailer;
+  /** Botul de Telegram; lipsește fără `TELEGRAM_BOT_TOKEN` și în teste. */
+  telegram?: TelegramBot;
 }
 
 declare module "fastify" {
@@ -98,6 +102,7 @@ export async function buildApp(deps: AppDeps) {
   await app.register(accountRoutes(deps), { prefix: "/api" });
   await app.register(productRoutes(deps), { prefix: "/api" });
   await app.register(adminRoutes(deps), { prefix: "/api" });
+  await app.register(channelRoutes(deps), { prefix: "/api" });
   return app;
 }
 

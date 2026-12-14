@@ -1,6 +1,7 @@
 import { adapterFor, BlockedError, DisallowedError, PoliteFetcher, scrapeProduct, type Priority, type ScrapedProduct } from "@tagwatch/scraper";
 import { addDays, hasGrades, STORE_DATA, type ProductVariant } from "@tagwatch/shared";
 import { and, asc, desc, eq, exists, gte, isNotNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { queueAlerts } from "./alerts.ts";
 import type { Db } from "./db/index.ts";
 import { pricePoints, products, scrapeAttempts, userProducts } from "./db/schema.ts";
 import { formatVariant, type ProductRow } from "./products.ts";
@@ -118,7 +119,7 @@ export class Worker {
   private async readNow(productId: string) {
     if (this.inFlight.has(productId)) return;
     const [p] = await this.db.select().from(products).where(eq(products.id, productId)).limit(1);
-    if (!p || p.demo || p.state === "fetching" || p.state === "blocked" || p.state === "gone") return;
+    if (!p || p.state === "fetching" || p.state === "blocked" || p.state === "gone") return;
     // Rutele pun `nextCheckAt` pe „acum” când produsul trebuie citit; altfel are deja un preț recent.
     if (p.nextCheckAt.getTime() > Math.max(this.now().getTime(), Date.now())) return;
     await this.check(p, "high");
@@ -154,9 +155,7 @@ export class Worker {
         and(
           lte(products.nextCheckAt, now),
           ne(products.state, "fetching"),
-          eq(products.demo, false),
           or(
-            eq(products.showcase, true),
             eq(products.collect, true),
             // Deschis în ultima zi de cineva care nu-l urmărește: îl citim, ca pagina să aibă preț.
             gte(products.viewedAt, new Date(now.getTime() - VIEWED_FOR)),
@@ -286,6 +285,13 @@ export class Worker {
       listPriceBani: sold && STORE_DATA[p.store].listPrice && s.listPriceBani != null && s.listPriceBani > s.priceBani ? s.listPriceBani : null,
       inStock: s.inStock,
     };
+    // Starea de la citirea dinainte (poate fi chiar de azi), ca alertele să sune doar la o schimbare.
+    const [before] = await this.db
+      .select({ priceBani: pricePoints.priceBani, inStock: pricePoints.inStock })
+      .from(pricePoints)
+      .where(eq(pricePoints.productId, p.id))
+      .orderBy(desc(pricePoints.day))
+      .limit(1);
     await this.db
       .insert(pricePoints)
       .values({ productId: p.id, day: todayRo(now), ...point })
@@ -294,7 +300,7 @@ export class Worker {
     const interval = (await this.isBusy(p, now)) ? RECHECK.busy : RECHECK.ok;
     await set({
       title: s.title || p.title,
-      imageUrl: p.demo ? p.imageUrl : (s.imageUrl ?? p.imageUrl),
+      imageUrl: s.imageUrl ?? p.imageUrl,
       variant: p.variant ?? formatVariant(s.variant),
       // La magazinele cu stări (Flip) contează și una singură: pagina fără stare nu se urmărește.
       variants: variants.length > (hasGrades(p.store) ? 0 : 1) ? variants : null,
@@ -308,6 +314,10 @@ export class Worker {
       nextCheckAt: later(interval + Math.floor(this.random() * interval * RECHECK.jitter)),
       lastError: null,
     });
+    if (before) {
+      const n = await queueAlerts(this.db, p.id, before, point, now);
+      if (n) this.log(`${n} alert${n === 1 ? "ă" : "e"} de trimis: ${p.url}`);
+    }
     return "ok";
   }
 

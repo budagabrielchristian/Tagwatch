@@ -1,4 +1,4 @@
-import { hasGrades, needsGrade, STORE_DATA, type ProductDetail as Product, type StoreOffer, type WatchRule } from "@tagwatch/shared";
+import { hasGrades, needsGrade, STORE_DATA, type ProductDetail as Product, type StoreOffer, type AlertChannel, type WatchRule } from "@tagwatch/shared";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -26,6 +26,7 @@ import {
   useWatches,
 } from "@/api/queries";
 import { AlertForm } from "@/components/alerts/AlertForm";
+import { channelsText, telegramNote } from "@/components/alerts/ChannelPicker";
 import { BellButton } from "@/components/alerts/BellButton";
 import { Button, IconButton } from "@/components/Button";
 import { ChartTable } from "@/components/chart/ChartTable";
@@ -138,7 +139,6 @@ function ProductView({ product: p }: { product: Product }) {
   const blocked = p.scrape === "blocked";
   const gone = p.scrape === "gone";
   const lastPrice = lastKnown(p.history.map((d) => d.priceBani));
-  const isDemo = p.id.startsWith("demo-");
   const existing = watches?.find((w) => w.productId === p.id);
   const dotColor = p.verdict
     ? VERDICT_META[p.verdict.code].color
@@ -150,7 +150,7 @@ function ProductView({ product: p }: { product: Product }) {
   const trackAll = (others: StoreOffer[]) => {
     const own = p.offers.find((o) => o.tracked);
     const list = !tracked && own && !ungraded ? [{ ...own, title: p.title }, ...others] : others;
-    const alert = existing ? { rule: existing.rule, minDropPct: existing.minDropPct } : null;
+    const alert = existing ? { rule: existing.rule, minDropPct: existing.minDropPct, channels: existing.channels } : null;
     trackOffers.mutate(
       { offers: list, alert },
       {
@@ -165,17 +165,15 @@ function ProductView({ product: p }: { product: Product }) {
     );
   };
 
-  const saveAlert = (rule: WatchRule, minDropPct: number | null) => {
+  const saveAlert = (rule: WatchRule, minDropPct: number | null, channels: AlertChannel[]) => {
     upsert.mutate(
-      { productId: p.id, rule, minDropPct },
+      { productId: p.id, rule, minDropPct, channels },
       { onError: (e) => toast.error(e.message) },
     );
     setRing((r) => r + 1);
     toast("Alerta e pornită.", {
       description:
-        telegram && !telegram.available
-          ? "Alerta e salvată. Trimiterea mesajelor pornește în curând."
-          : "Primești un mesaj când se îndeplinește condiția.",
+        telegramNote(channels, telegram) ?? `Primești un mesaj pe ${channelsText(channels)} când se îndeplinește condiția.`,
     });
   };
 
@@ -351,21 +349,15 @@ function ProductView({ product: p }: { product: Product }) {
                 Reîncercăm automat la {formatClock(p.retryAt)}
               </span>
             )}
-            {isDemo ? (
-              <span className="inline-flex h-11 items-center px-2 text-sm text-ink-2">
-                Produs demonstrativ
-              </span>
-            ) : (
-              <a
-                href={p.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
-              >
-                Deschide pe {STORE_NAME[p.store]}
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </a>
-            )}
+            <a
+              href={p.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+            >
+              Deschide pe {STORE_NAME[p.store]}
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
             {!guest && tracked && (
               <DeleteButton
                 title={p.title}
@@ -407,7 +399,6 @@ function ProductView({ product: p }: { product: Product }) {
         <div className="flex min-w-0 flex-col gap-6">
           <StoreOffers
             offers={p.offers}
-            demo={isDemo}
             variant={p.variant}
             following={following}
             trackingAll={trackOffers.isPending}

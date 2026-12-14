@@ -208,7 +208,13 @@ export function useDeleteWatch() {
 }
 
 export function useTelegram(enabled = true) {
-  return useQuery({ queryKey: keys.telegram, queryFn: api.telegram, enabled });
+  return useQuery({
+    queryKey: keys.telegram,
+    queryFn: api.telegram,
+    enabled,
+    // Cât timp așteptăm codul la bot, verificăm des: contul se leagă singur când botul îl primește.
+    refetchInterval: (q) => (q.state.data?.code ? 3000 : false),
+  });
 }
 
 export function useTelegramAction() {

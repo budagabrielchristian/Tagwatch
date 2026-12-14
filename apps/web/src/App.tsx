@@ -31,6 +31,13 @@ const router = createBrowserRouter([
         },
       },
       {
+        path: "produse",
+        lazy: async () => {
+          const { MyProducts } = await import("@/routes/MyProducts");
+          return { element: <RequireAuth><MyProducts /></RequireAuth> };
+        },
+      },
+      {
         path: "alerte",
         lazy: async () => {
           const { Alerts } = await import("@/routes/Alerts");

@@ -39,6 +39,16 @@ export function Button({ variant = "primary", size = "md", className, type = "bu
   );
 }
 
+/** Un link care arată ca un buton (de exemplu, spre o pagină din afară). */
+export function ButtonLink({
+  variant = "primary",
+  size = "md",
+  className,
+  ...props
+}: HTMLMotionProps<"a"> & { variant?: Variant; size?: Size }) {
+  return <motion.a whileTap={pressTap} className={cn(base, variants[variant], sizes[size], className)} {...props} />;
+}
+
 export interface IconButtonProps extends HTMLMotionProps<"button"> {
   /** Eticheta accesibilă: butoanele cu iconiță au nevoie de un nume. */
   label: string;

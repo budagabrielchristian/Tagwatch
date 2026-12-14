@@ -2,8 +2,8 @@ import { addDays } from "./days";
 import type { Currency, PricePoint, StoreCode, VerdictCode } from "./schemas";
 
 /**
- * Serii de preț sintetice, cu verdictul cunoscut dinainte. Sunt date demonstrative, fără mărci reale,
- * și servesc și ca teste pentru detector (vezi src/test/scenarios.test.ts).
+ * Serii de preț sintetice, cu verdictul cunoscut dinainte, fără mărci reale. Sunt teste pentru detector
+ * (vezi apps/web/src/test/scenarios.test.ts) și datele modului fără server (`npm run dev:mock`); pe site nu apar.
  */
 
 /** Un interval de zile (față de azi, inclusiv) cu un preț constant. */

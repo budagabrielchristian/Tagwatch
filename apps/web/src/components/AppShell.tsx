@@ -16,8 +16,9 @@ import { ProductSearch, type SearchPick } from "./ProductSearch";
 import { StoreStrip } from "./StoreStrip";
 
 const NAV = [
-  { to: "/", label: "Produse", end: true, private: false },
-  { to: "/alerte", label: "Alerte", end: false, private: true },
+  // Pe telefon, eticheta scurtă: căutarea din antet are nevoie de loc.
+  { to: "/produse", label: "Produsele mele", short: "Produse", end: false, private: true },
+  { to: "/alerte", label: "Alerte", short: "Alerte", end: false, private: true },
 ];
 
 /** Pe paginile de conectare antetul rămâne simplu: fără căutare și fără butoanele de cont. */
@@ -124,7 +125,14 @@ function Shell() {
               >
                 {({ isActive }) => (
                   <>
-                    {item.label}
+                    {item.short === item.label ? (
+                      item.label
+                    ) : (
+                      <>
+                        <span className="sm:hidden">{item.short}</span>
+                        <span className="hidden sm:inline">{item.label}</span>
+                      </>
+                    )}
                     {isActive && (
                       <motion.span
                         layoutId="nav-indicator"
@@ -158,12 +166,6 @@ function Shell() {
               )}
             </AnimatePresence>
           </div>
-          <span
-            className="hidden h-6 shrink-0 items-center rounded-full border border-white/15 bg-white/5 px-2 text-xs text-ink/70 xl:inline-flex"
-            title="Datele sunt simulate până pornește backend-ul."
-          >
-            Date demo
-          </span>
           {!meLoading && !onAuthPage && (
             me ? (
               <AccountMenu user={me} />

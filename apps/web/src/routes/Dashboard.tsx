@@ -2,7 +2,7 @@ import { parseProductUrl, titleFromUrl, type ProductSummary } from "@tagwatch/sh
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link, useNavigate } from "react-router";
-import { useMe, useShowcase } from "@/api/auth";
+import { useMe } from "@/api/auth";
 import { LockedSearch } from "@/components/LockedSearch";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
@@ -18,10 +18,10 @@ import { useSearchDock } from "@/lib/search-dock";
 import { heroRise } from "@/motion/presets";
 import { useFirstTime } from "@/lib/seen";
 
-/** Rânduri pline: 8 produse demo fac două rânduri de câte patru. */
+/** Patru produse pe rând pe ecranele late. */
 const GRID = "grid grid-cols-1 gap-4 min-[520px]:grid-cols-2 lg:grid-cols-4";
 
-/** Prima pagină: vizitatorii văd vitrina, cei conectați lista lor. */
+/** Prima pagină: vizitatorii văd căutarea (care cere cont), cei conectați lista lor. */
 export function Dashboard() {
   const { data: me, isPending } = useMe();
   if (isPending) return <div className="min-h-[70vh]" aria-busy="true" />;
@@ -69,44 +69,13 @@ function HomeHero({ heroIn, searchRef, children }: { heroIn: boolean; searchRef?
   );
 }
 
-/** Vizitatorii văd câteva produse analizate, câte unul din fiecare verdict, și pot deschide fiecare produs. */
 function GuestHome() {
   const heroIn = useFirstTime("hero-enter", { persist: false });
-  const animateIn = useFirstTime("dashboard-list", { persist: false });
-  const { data: showcase, isLoading } = useShowcase(true);
   return (
     <div className="flex flex-col gap-12">
       <HomeHero heroIn={heroIn}>
         <LockedSearch />
       </HomeHero>
-
-      <section aria-labelledby="showcase-heading" className="dots-ground flex flex-col gap-5">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-          <div>
-            <h2 id="showcase-heading" className="text-2xl font-normal tracking-[-0.03em] text-ink">
-              Reduceri verificate de Tagwatch
-            </h2>
-            <p className="mt-1 text-body text-ink-2">Deschide un produs ca să vezi istoricul prețului și verdictul.</p>
-          </div>
-          <Link to="/cont-nou" className="inline-flex h-11 items-center text-body font-medium text-link underline-offset-4 hover:underline">
-            Urmărește produsele tale
-          </Link>
-        </div>
-        {isLoading && (
-          <ul className={GRID} aria-label="Se încarcă">
-            {[0, 1, 2, 3].map((i) => (
-              <li key={i} className="h-[400px] animate-pulse rounded-lg bg-surface-2" />
-            ))}
-          </ul>
-        )}
-        {showcase && (
-          <ul className={GRID}>
-            {showcase.map((p, i) => (
-              <ProductCard key={p.id} product={p} index={i} animateIn={animateIn} readOnly />
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }
@@ -214,6 +183,11 @@ function MemberHome() {
             <span className="sr-only">: </span>
             {products && <span className="ml-1.5 font-normal text-ink-2 tabular-nums">{products.length}</span>}
           </h2>
+          {products && products.length > 1 && (
+            <Link to="/produse" className="inline-flex h-11 items-center text-body font-medium text-link underline-offset-4 hover:underline">
+              Filtrează produsele
+            </Link>
+          )}
         </div>
 
         {isLoading && (

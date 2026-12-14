@@ -1,7 +1,7 @@
-import type { ProductSummary, Watch } from "@tagwatch/shared";
-import { Trash } from "lucide-react";
+import type { ProductSummary, TelegramChannel, Watch } from "@tagwatch/shared";
+import { Mail, Send, Trash } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import {
   useDeleteWatch,
@@ -11,12 +11,14 @@ import {
   useTelegramAction,
   useWatches,
 } from "@/api/queries";
-import { Button, IconButton } from "@/components/Button";
+import { useMe } from "@/api/auth";
+import { Button, ButtonLink, IconButton } from "@/components/Button";
 import { ProductPhoto } from "@/components/ProductPhoto";
 import { STORE_NAME } from "@/components/StoreChip";
 import { Switch } from "@/components/Switch";
 import { formatMoney, formatPct } from "@/lib/format";
 import { useFirstTime } from "@/lib/seen";
+import { channelsText } from "@/components/alerts/ChannelPicker";
 import { listItem } from "@/motion/presets";
 import { dur, ease } from "@/motion/tokens";
 
@@ -33,12 +35,22 @@ function describe(w: Watch, p: ProductSummary | undefined): string {
   }
 }
 
+function channelLabel(w: Watch, telegram: TelegramChannel | undefined): string {
+  const last = w.lastSentAt ? ` · ultima: ${new Date(w.lastSentAt).toLocaleDateString("ro-RO", { day: "numeric", month: "short" })}` : "";
+  const base = `Pe ${channelsText(w.channels)}`;
+  if (!w.channels.includes("telegram") || telegram?.linked) return `${base}${last}`;
+  const why = telegram && !telegram.available ? "botul nu e pornit" : "Telegram nelegat";
+  return w.channels.includes("email") ? `${base} · ${why}, vine doar emailul${last}` : `${base} · ${why}, vine pe email${last}`;
+}
+
 export function Alerts() {
   const { data: watches, isLoading } = useWatches();
+  const navigate = useNavigate();
   const { data: products } = useProducts();
   const setActive = useSetWatchActive();
   const remove = useDeleteWatch();
   const animateIn = useFirstTime("alerts-list", { persist: false });
+  const { data: telegram } = useTelegram();
 
   return (
     <div className="flex max-w-3xl flex-col gap-10">
@@ -46,10 +58,15 @@ export function Alerts() {
         <h1 className="text-[clamp(2rem,4.4vw,3rem)] font-normal leading-[1.05] tracking-[-0.035em] text-ink">
           Alerte de preț
         </h1>
-        <p className="mt-3 text-base text-ink/80">Unde și când te anunțăm.</p>
+        <p className="mt-3 text-base text-ink/80">
+          Te anunțăm pe email, pe Telegram sau pe amândouă: alegi la fiecare alertă.
+        </p>
       </div>
 
-      <TelegramCard />
+      <div className="flex flex-col gap-3">
+        <EmailCard />
+        <TelegramCard />
+      </div>
 
       <section
         aria-labelledby="watches-heading"
@@ -72,11 +89,31 @@ export function Alerts() {
           <div className="h-16 animate-pulse rounded-lg bg-surface-2" />
         )}
 
-        {watches && watches.length === 0 && (
-          <p className="rounded-lg bg-surface-2 px-4 py-12 text-center text-base text-ink/80">
-            Nicio alertă încă. Apasă pe clopoțelul de lângă un produs ca să
-            pornești una.
-          </p>
+        {watches && watches.length === 0 && products && (
+          <div className="flex flex-col items-center gap-4 rounded-lg bg-surface-2 px-4 py-12 text-center">
+            {products.length === 0 ? (
+              <>
+                <p className="text-base text-ink">Nu urmărești niciun produs încă.</p>
+                <p className="max-w-md text-body text-ink-2">
+                  Alertele sunt pe produsele urmărite. Caută un produs sau lipește linkul lui, apoi apasă pe clopoțel.
+                </p>
+                <ButtonLink href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }} className="w-fit">
+                  Caută un produs
+                </ButtonLink>
+              </>
+            ) : (
+              <>
+                <p className="text-base text-ink">Nicio alertă încă.</p>
+                <p className="max-w-md text-body text-ink-2">
+                  Urmărești {products.length === 1 ? "un produs" : `${products.length} produse`}. Apasă pe clopoțelul de
+                  lângă unul ca să pornești o alertă.
+                </p>
+                <ButtonLink href="/produse" onClick={(e) => { e.preventDefault(); navigate("/produse"); }} variant="secondary" className="w-fit">
+                  Vezi produsele mele
+                </ButtonLink>
+              </>
+            )}
+          </div>
         )}
 
         {watches && watches.length > 0 && (
@@ -116,6 +153,10 @@ export function Alerts() {
                           {describe(w, p)}
                         </span>
                       </p>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-meta text-ink-2">
+                        {w.channels.includes("email") ? <Mail size={14} aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}
+                        {channelLabel(w, telegram)}
+                      </p>
                     </div>
                     <span className="relative z-10 flex items-center gap-1">
                       <Switch
@@ -143,6 +184,36 @@ export function Alerts() {
         )}
       </section>
     </div>
+  );
+}
+
+function EmailCard() {
+  const { data: me } = useMe();
+  return (
+    <section aria-labelledby="email-heading" className="rounded-lg border border-line bg-surface p-5">
+      <div className="flex items-start gap-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/15 text-link" aria-hidden="true">
+          <Mail size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="email-heading" className="text-lg font-medium tracking-[-0.02em] text-ink">
+              Email
+            </h2>
+            {/* Ținta rămâne de 44px, dar nu împinge rândul: marginile negative o țin în înălțimea titlului. */}
+            <Link
+              to="/profil?sectiune=cont"
+              className="-my-3 inline-flex h-11 shrink-0 items-center text-body text-link underline-offset-4 hover:underline"
+            >
+              Schimbă adresa
+            </Link>
+          </div>
+          <p className="mt-1 text-base text-ink/80">
+            Alertele pe email vin la <span className="break-all text-ink">{me?.email ?? "adresa contului"}</span>.
+          </p>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -180,13 +251,12 @@ function TelegramCard() {
             >
               {data && !data.available ? (
                 <p className="mt-1 text-base text-ink/80">
-                  Alertele pe Telegram vin în curând. Până atunci, alertele tale se salvează și pornesc singure când e
-                  gata.
+                  Botul de Telegram nu e pornit încă pe server. Până atunci, alertele pe Telegram vin pe email.
                 </p>
               ) : data?.linked ? (
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-base text-ink/80">
-                    Conectat. Alertele vin ca mesaje de la bot.
+                    Legat. Alertele pentru care alegi Telegram vin ca mesaje de la bot.
                   </p>
                   <Button
                     variant="ghost"
@@ -198,23 +268,37 @@ function TelegramCard() {
               ) : data?.code ? (
                 <div className="mt-1 flex flex-col gap-3">
                   <p className="text-base text-ink/80">
-                    Trimite codul de mai jos botului Tagwatch pe Telegram.
+                    Deschide botul și apasă Start: îi trimite singur codul. Sau scrie-i mesajul de mai jos.
                   </p>
                   <code className="w-fit rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-base tracking-wider text-ink">
                     /start {data.code}
                   </code>
-                  <Button
-                    className="w-fit"
-                    onClick={() => action.mutate("confirm")}
-                    disabled={action.isPending}
-                  >
-                    {action.isPending ? "Verificăm…" : "Am trimis codul"}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    {data.botUsername && (
+                      <ButtonLink href={`https://t.me/${data.botUsername}?start=${data.code}`} target="_blank" rel="noreferrer" className="w-fit">
+                        Deschide @{data.botUsername}
+                      </ButtonLink>
+                    )}
+                    <Button
+                      variant="secondary"
+                      className="w-fit"
+                      onClick={() =>
+                        action.mutate("confirm", {
+                          onSuccess: (s) => {
+                            if (!s.linked) toast("Încă n-am primit codul. Trimite-l botului și încearcă din nou.");
+                          },
+                        })
+                      }
+                      disabled={action.isPending}
+                    >
+                      {action.isPending ? "Verificăm…" : "Am trimis codul"}
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-base text-ink/80">
-                    Primești alertele ca mesaje, pe telefon.
+                    Leagă-l ca să poți primi alertele ca mesaje, pe telefon.
                   </p>
                   <Button
                     onClick={() => action.mutate("link")}

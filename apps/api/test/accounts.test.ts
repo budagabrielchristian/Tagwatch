@@ -119,10 +119,6 @@ describe("conturi", () => {
     // Emailul se poate folosi din nou.
     expect((await client(t.app).post("/api/auth/register", { name: "Ana", email: "ana@test.example", password: PASSWORD })).status).toBe(201);
   });
-
-  it("contul demo e oprit pe serverul de test", async () => {
-    expect((await client(t.app).post("/api/auth/demo")).status).toBe(404);
-  });
 });
 
 describe("CSRF", () => {
@@ -161,7 +157,7 @@ describe("CSRF", () => {
   });
 
   it("citirile (GET) merg de oriunde, iar o cerere JSON fără Origin (din scripturi) trece", async () => {
-    const get = await t.app.inject({ method: "GET", url: "/api/showcase", headers: { origin: "https://site-strain.example" } });
+    const get = await t.app.inject({ method: "GET", url: "/api/stores/health", headers: { origin: "https://site-strain.example" } });
     expect(get.statusCode).toBe(200);
     expect((await send({ "content-type": "application/json" })).statusCode).toBe(201);
   });

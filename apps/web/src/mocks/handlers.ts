@@ -131,11 +131,6 @@ const authHandlers = [
     return HttpResponse.json(db.stats());
   })),
 
-  /** Vitrina publică: câteva produse demonstrative, vizibile și fără cont. */
-  http.get("/api/showcase", async () => {
-    await fast();
-    return HttpResponse.json(db.showcase());
-  }),
 ];
 
 /** Starea magazinelor pentru /admin, inventată: câteva cazuri din fiecare fel. Orice token e primit. */
@@ -179,9 +174,8 @@ export const handlers = [
   http.get("/api/products/:id", async ({ params }) => {
     await fast();
     const id = String(params.id);
-    // Fără cont se pot deschide doar produsele din vitrină.
-    const p = auth.me() ? db.get(id) : db.showcaseDetail(id);
-    if (!p && !auth.me()) return unauthorized();
+    if (!auth.me()) return unauthorized();
+    const p = db.get(id);
     return p ? HttpResponse.json(p) : HttpResponse.json({ error: "Produsul nu există." }, { status: 404 });
   }),
 

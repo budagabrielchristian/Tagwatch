@@ -11,6 +11,7 @@ import { Worker } from "../src/worker.ts";
 
 export const APP_URL = "http://localhost:5173";
 export const ADMIN_TOKEN = "test-admin-token-0123456789";
+export const ADMIN_EMAIL = "sef@test.example";
 
 /** Ce răspunde „magazinul” pentru fiecare URL; ce lipsește întoarce 404 (inclusiv robots.txt: totul permis). */
 export type Pages = Map<string, { status: number; body: string; headers?: Record<string, string> }>;
@@ -39,7 +40,7 @@ export async function makeApp(): Promise<TestApp> {
   const worker = new Worker(database.db, { fetcher, now: () => clock.t, random: () => 0 });
   const mail: TestApp["mail"] = [];
   const mailer: Mailer = { send: async (to, subject, text) => void mail.push({ to, subject, text }) };
-  const config = { ...loadConfig({}), appUrl: APP_URL, demoAccount: false, worker: false, adminToken: ADMIN_TOKEN };
+  const config = { ...loadConfig({}), appUrl: APP_URL, worker: false, adminToken: ADMIN_TOKEN, adminEmails: [ADMIN_EMAIL] };
   const app = await buildApp({ db: database.db, config, worker, mailer });
   return {
     app,

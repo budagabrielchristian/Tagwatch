@@ -1,13 +1,15 @@
-import type { Currency, ProductSummary, Watch, WatchRule } from "@tagwatch/shared";
+import type { AlertChannel, Currency, ProductSummary, Watch, WatchRule } from "@tagwatch/shared";
 import { ChevronDown } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { RadioGroup } from "radix-ui";
 import { useId, useState } from "react";
 import { useSettings } from "@/api/auth";
+import { useTelegram } from "@/api/queries";
 import { Button } from "@/components/Button";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/format";
 import { dur, ease } from "@/motion/tokens";
+import { ChannelPicker, telegramNote } from "./ChannelPicker";
 
 type Kind = WatchRule["kind"];
 
@@ -21,7 +23,7 @@ const PRESETS: Array<{ kind: Kind; title: string; hint: string }> = [
 interface AlertFormProps {
   product: Pick<ProductSummary, "id" | "priceBani" | "currency" | "inStock">;
   existing?: Watch;
-  onSubmit: (rule: WatchRule, minDropPct: number | null) => void;
+  onSubmit: (rule: WatchRule, minDropPct: number | null, channels: AlertChannel[]) => void;
   busy?: boolean;
   /** În popover: fără descrieri sub opțiuni, ca să încapă sub clopoțel. */
   compact?: boolean;
@@ -47,10 +49,15 @@ export function AlertForm({ product, existing, onSubmit, busy, compact = false }
     existing?.rule.kind === "below" ? String(existing.rule.targetBani / 100) : defaultTarget(product.priceBani),
   );
   // O alertă nouă pornește de la pragul ales în profil (Preferințe).
-  const preferred = useSettings().data?.preferences.defaultMinDropPct ?? null;
+  const settings = useSettings().data;
+  const preferred = settings?.preferences.defaultMinDropPct ?? null;
   const startDrop = existing ? existing.minDropPct : preferred;
   const [more, setMore] = useState(startDrop != null);
   const [minDrop, setMinDrop] = useState(startDrop != null ? String(Math.round(startDrop * 100)) : "5");
+  // Canalele: ale alertei, altfel cele alese dinainte în profil.
+  const [channels, setChannels] = useState<AlertChannel[]>(existing?.channels ?? settings?.notifications.channels ?? ["email"]);
+  const { data: telegram } = useTelegram();
+  const note = telegramNote(channels, telegram);
   const targetBani = parseMoney(target);
   const targetError = kind === "below" && targetBani == null ? "Scrie un preț, de exemplu 1.999." : null;
 
@@ -59,7 +66,7 @@ export function AlertForm({ product, existing, onSubmit, busy, compact = false }
     const rule: WatchRule =
       kind === "below" ? { kind, targetBani: targetBani! } : { kind };
     const pct = more && kind === "any_drop" ? Math.min(Math.max(Number(minDrop) || 0, 1), 90) / 100 : null;
-    onSubmit(rule, pct);
+    onSubmit(rule, pct, channels);
   };
 
   return (
@@ -190,6 +197,14 @@ export function AlertForm({ product, existing, onSubmit, busy, compact = false }
           </AnimatePresence>
         </div>
       )}
+
+      <div className="flex flex-col gap-1.5">
+        <span id={`${id}-channel`} className="text-xs font-medium text-ink-2">
+          Unde primești alerta (unul sau amândouă)
+        </span>
+        <ChannelPicker value={channels} onChange={setChannels} labelledBy={`${id}-channel`} size="sm" />
+        {note && <p className="text-xs text-ink-2">{note}</p>}
+      </div>
 
       <Button type="submit" disabled={busy} className="w-full">
         {existing ? "Actualizează alerta" : "Pornește alerta"}

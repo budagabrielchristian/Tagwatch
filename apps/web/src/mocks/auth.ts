@@ -14,7 +14,7 @@ interface StoredUser extends Omit<User, "hasPassword"> {
 const USERS_KEY = "tagwatch:mock-users:v1";
 const SESSION_KEY = "tagwatch:mock-session:v1";
 
-/** Contul demonstrativ: intră cu un clic din pagina de conectare, fără parolă cunoscută. */
+/** Contul de test al modului fără server: intră cu un clic din pagina de conectare, fără parolă cunoscută. */
 const demoUser = (): StoredUser => ({
   id: DEMO_USER_ID,
   email: "demo@tagwatch.example",

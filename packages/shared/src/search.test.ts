@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brandOf, kindOf, modelKey, parseQuery, sameModelScore, scoreTitle, stem } from "./search";
+import { brandOf, kindOf, modelKey, modelParts, parseQuery, sameModelScore, scoreTitle, stem } from "./search";
 
 const rank = (q: string, titles: string[]) => {
   const pq = parseQuery(q);
@@ -78,6 +78,25 @@ describe("căutarea", () => {
   it("„pro” nu e accesoriu și „mobila” nu e telefon", () => {
     expect(parseQuery("iphone 16 pro").terms.every((t) => t.kind === null)).toBe(true);
     expect(parseQuery("mobila").terms[0]!.kind).toBe("Mobilă");
+  });
+});
+
+describe("televizoarele, după codul de model", () => {
+  it("desface codurile lipite: diagonala și seria", () => {
+    expect(modelParts("qe65qn80h")).toEqual(["65", "qn80h"]);
+    expect(modelParts("oled65c4")).toEqual(["65", "c4"]);
+    expect(modelParts("65ur78003lk")).toEqual(["65", "ur78003lk"]);
+    expect(modelParts("kd55x80l")).toEqual(["55", "x80l"]);
+    expect(modelParts("samsung")).toEqual([]);
+  });
+
+  it("„televizor samsung 65 qn80h” găsește „TV Samsung QE65QN80H”", () => {
+    const title = "TV Samsung QE65QN80H";
+    expect(scoreTitle(title, parseQuery("televizor samsung 65 qn80h"))).toBeGreaterThan(0);
+    expect(scoreTitle(title, parseQuery("tv samsung qn80h"))).toBeGreaterThan(0);
+    expect(scoreTitle(title, parseQuery("QE65QN80H"))).toBeGreaterThan(0);
+    // Alt diagonal nu e același televizor.
+    expect(scoreTitle(title, parseQuery("samsung 75 qn80h"))).toBe(0);
   });
 });
 

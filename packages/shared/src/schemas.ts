@@ -138,6 +138,8 @@ export const ProductSummary = z.object({
   /** Mărimea (sau cantitatea, culoarea, starea) urmărită, ca „mărimea 38”; null când produsul nu are variante. */
   variant: z.string().nullable(),
   condition: ConditionCode.optional(),
+  /** Tipul produsului după nume („Telefoane”, „Cărți”), ca în căutare; null când nu-l recunoaștem. */
+  category: z.string().nullable().optional(),
 });
 export type ProductSummary = z.infer<typeof ProductSummary>;
 
@@ -188,6 +190,15 @@ export const WatchRule = z.discriminatedUnion("kind", [
 ]);
 export type WatchRule = z.infer<typeof WatchRule>;
 
+/** Unde pleacă o alertă. */
+export const AlertChannel = z.enum(["email", "telegram"]);
+export type AlertChannel = z.infer<typeof AlertChannel>;
+/** Canalele unei alerte: cel puțin unul, fiecare o dată. */
+export const AlertChannels = z
+  .array(AlertChannel)
+  .min(1, "Alege cel puțin un canal.")
+  .transform((list) => AlertChannel.options.filter((c) => list.includes(c)));
+
 export const Watch = z.object({
   id: z.string(),
   productId: z.string(),
@@ -195,6 +206,10 @@ export const Watch = z.object({
   /** Scăderea minimă care declanșează alerta (fracție), opțională. */
   minDropPct: z.number().min(0).max(0.9).nullable(),
   active: z.boolean(),
+  /** Pe ce canale pleacă alerta: email, Telegram sau amândouă. */
+  channels: AlertChannels.default(["email"]),
+  /** Când a plecat ultima dată; null dacă n-a sunat încă. */
+  lastSentAt: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type Watch = z.infer<typeof Watch>;
@@ -248,6 +263,7 @@ export const UpsertWatchInput = z.object({
   productId: z.string(),
   rule: WatchRule,
   minDropPct: z.number().min(0).max(0.9).nullable(),
+  channels: AlertChannels.default(["email"]),
 });
 export type UpsertWatchInput = z.infer<typeof UpsertWatchInput>;
 
@@ -255,8 +271,10 @@ export const TelegramChannel = z.object({
   linked: z.boolean(),
   /** Codul de legare pe care utilizatorul îl trimite botului. */
   code: z.string().nullable(),
-  /** false: botul nu e pornit încă pe server; alertele se salvează, dar nu pleacă pe Telegram. */
+  /** false: botul nu e pornit pe server (lipsește tokenul); alertele pe Telegram pleacă atunci pe email. */
   available: z.boolean().default(true),
+  /** Numele botului, pentru linkul t.me care trimite singur codul. */
+  botUsername: z.string().nullable().optional(),
 });
 export type TelegramChannel = z.infer<typeof TelegramChannel>;
 
@@ -268,8 +286,10 @@ export const User = z.object({
   email: z.email(),
   name: z.string(),
   createdAt: z.string(),
-  /** Contul demo intră fără parolă și își poate seta una din profil. */
+  /** Un cont fără parolă își poate seta una din profil. */
   hasPassword: z.boolean(),
+  /** Cont de admin (`ADMIN_EMAILS` pe server): vede pagina /admin. */
+  isAdmin: z.boolean().optional(),
 });
 export type User = z.infer<typeof User>;
 
@@ -351,8 +371,8 @@ const Clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Ora are forma 22:00
 
 export const UserSettings = z.object({
   notifications: z.object({
-    telegram: z.boolean(),
-    email: z.boolean(),
+    /** Canalele alese dinainte la o alertă nouă. Fiecare alertă își are apoi canalele ei. */
+    channels: AlertChannels.default(["email"]),
     /** Un email lunea dimineața cu ce s-a schimbat în săptămâna trecută. */
     weeklyDigest: z.boolean(),
     /** În intervalul ăsta alertele așteaptă până dimineața. */
@@ -381,11 +401,10 @@ export const UserStats = z.object({
 });
 export type UserStats = z.infer<typeof UserStats>;
 
-/** Setările unui cont nou: toate magazinele, alerte pe ambele canale, liniște noaptea. */
+/** Setările unui cont nou: toate magazinele, alerte pe email, liniște noaptea. */
 export const defaultSettings = (): UserSettings => ({
   notifications: {
-    telegram: true,
-    email: true,
+    channels: ["email"],
     weeklyDigest: false,
     quietHours: { enabled: true, from: "22:00", to: "08:00" },
   },

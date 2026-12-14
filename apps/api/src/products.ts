@@ -3,6 +3,7 @@ import {
   computeVerdict,
   conditionOf,
   hasGrades,
+  kindOf,
   needsGrade,
   STORE_DATA,
   type Condition,
@@ -69,10 +70,11 @@ export function summarize(p: ProductRow, points: PointRow[], watching: boolean, 
     lastCheckedAt: p.lastCheckedAt?.toISOString() ?? null,
     retryAt: p.state === "blocked" ? p.nextCheckAt.toISOString() : null,
     addedAt: addedAt.toISOString(),
-    // Adresa pozei de pe serverul magazinului (n-o copiem); demo-urile au poze proprii.
+    // Adresa pozei de pe serverul magazinului (n-o copiem).
     imageUrl: p.imageUrl,
     variant: p.variant,
     condition: conditionFor(p),
+    category: kindOf(p.title),
   };
 }
 

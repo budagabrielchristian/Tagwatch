@@ -1,4 +1,4 @@
-import type { Condition, ProductVariant, ScrapeState, StoreCode, UserSettings, WatchRule } from "@tagwatch/shared";
+import type { AlertChannel, Condition, ProductVariant, ScrapeState, StoreCode, UserSettings, WatchRule } from "@tagwatch/shared";
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, real, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
@@ -10,9 +10,14 @@ export const users = pgTable(
     id: text("id").primaryKey(),
     email: text("email").notNull(),
     name: text("name").notNull(),
-    /** argon2id; null la contul demo, care intră fără parolă. */
+    /** argon2id; null la un cont fără parolă, care și-o poate seta din profil. */
     passwordHash: text("password_hash"),
     settings: jsonb("settings").$type<UserSettings>().notNull(),
+    /** Conversația cu botul Tagwatch, după legare; null cât contul nu e legat de Telegram. */
+    telegramChatId: text("telegram_chat_id"),
+    /** Codul de legare cerut din pagina Alerte, trimis apoi botului (`/start <cod>`). */
+    telegramCode: text("telegram_code"),
+    telegramCodeAt: timestamp("telegram_code_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   // Emailul e unic fără să conteze literele mari.
@@ -79,11 +84,9 @@ export const products = pgTable(
     soldOutPriceBani: integer("sold_out_price_bani"),
     /** Adăugat de colectare (fără utilizator), ca să strângem istoric înainte de reduceri. */
     collect: boolean("collect").notNull().default(false),
-    /** Vizibil și fără cont, în vitrina paginii principale. */
-    showcase: boolean("showcase").notNull().default(false),
     /**
-     * Adresa pozei: la produsele demo, una proprie (apps/web/public/demo); la celelalte, adresa de pe serverul
-     * magazinului, citită din pagină. Poza n-o copiem: browserul o cere direct de la magazin.
+     * Adresa pozei de pe serverul magazinului, citită din pagină sau din sitemap. Poza n-o copiem: browserul o cere
+     * direct de la magazin.
      */
     imageUrl: text("image_url"),
     /**
@@ -91,8 +94,6 @@ export const products = pgTable(
      * citește (o dată pe zi), ca pagina să aibă preț; apoi îl lasă în pace.
      */
     viewedAt: timestamp("viewed_at", { withTimezone: true }),
-    /** Produs demonstrativ, cu link inventat: scraper-ul nu-l citește niciodată. */
-    demo: boolean("demo").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("products_store_external").on(t.store, t.externalId), index("products_next_check").on(t.nextCheckAt)],
@@ -142,6 +143,10 @@ export const watches = pgTable(
     rule: jsonb("rule").$type<WatchRule>().notNull(),
     minDropPct: real("min_drop_pct"),
     active: boolean("active").notNull().default(true),
+    /** Canalele alertei: email, Telegram sau amândouă. */
+    channels: jsonb("channels").$type<AlertChannel[]>().notNull().default(["email"]),
+    /** Când a plecat ultima alertă. */
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("watches_user_product").on(t.userId, t.productId)],
@@ -215,3 +220,34 @@ export const catalogRuns = pgTable("catalog_runs", {
   items: integer("items").notNull(),
   error: text("error"),
 });
+
+/**
+ * Alertele de trimis: robotul le pune aici după o citire care îndeplinește regula, iar trimițătorul (alerts.ts) le
+ * trimite când vine `sendAfter` (după orele de liniște). Rândul rămâne după trimitere, ca istoric.
+ */
+export const alertEvents = pgTable(
+  "alert_events",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    watchId: text("watch_id")
+      .notNull()
+      .references(() => watches.id, { onDelete: "cascade" }),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<AlertChannel>().notNull(),
+    subject: text("subject").notNull(),
+    text: text("text").notNull(),
+    sendAfter: timestamp("send_after", { withTimezone: true }).notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** Pe ce canal a plecat de fapt (Telegram nelegat sau oprit: pe email). */
+    sentVia: text("sent_via").$type<AlertChannel>(),
+    attempts: integer("attempts").notNull().default(0),
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("alert_events_pending").on(t.sendAfter).where(sql`${t.sentAt} is null`)],
+);

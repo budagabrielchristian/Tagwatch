@@ -180,7 +180,7 @@ export class StoreChecker {
     const tracked = await this.db
       .select({ url: products.url })
       .from(products)
-      .where(and(eq(products.store, store), eq(products.demo, false), eq(products.state, "done")))
+      .where(and(eq(products.store, store), eq(products.state, "done")))
       .orderBy(desc(products.lastCheckedAt))
       .limit(STORE_CHECK.maxReads);
     const catalog = await this.db
