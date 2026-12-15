@@ -127,10 +127,12 @@ export class StoreChecker {
         // Scos de pe site: îl înlocuim cu următorul, nu e o problemă a scraper-ului.
         if (!r.ok) continue;
         urls.push(url);
-        read.push({ image: !!r.product.imageUrl, stock: r.product.inStock !== null });
+        read.push({ image: !!r.product.imageUrl, stock: r.product.inStock !== null || !!r.product.stockStated });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         if (e instanceof BlockedError) blocked = e.reason;
+        // robots.txt de negăsit (fără net, timeout): magazinul nu răspunde acum, nu și-a schimbat regulile.
+        else if (e instanceof DisallowedError && e.unreadable) blocked = "nu am putut citi robots.txt";
         else if (e instanceof DisallowedError) problems.push(`robots.txt nu mai permite ${url}`);
         else if (e instanceof Error && e.name === "ParseError") {
           // Problemă e doar la un produs care a mers înainte; unul nou din catalog îl înlocuim cu următorul.

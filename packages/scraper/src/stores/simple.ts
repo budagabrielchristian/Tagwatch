@@ -3,6 +3,8 @@ import { listPriceFrom } from "../listprice.ts";
 import type { StoreAdapter } from "../types.ts";
 import { baseProduct, cheapestOffer, cleanTitle, finish } from "./common.ts";
 import { flipProduct } from "./flip.ts";
+import { jsonLdOffers } from "../jsonld.ts";
+import { gymbeamSoldOut } from "./gymbeam.ts";
 import { SIMPLE_EXTRAS } from "./simple-extras.ts";
 
 /**
@@ -20,6 +22,8 @@ export const SIMPLE_ADAPTERS: readonly StoreAdapter[] = SIMPLE_STORES.map((def) 
   },
   parse(html: string, url: string) {
     if (def.code === "flip") return flipProduct(this.productId(url) ?? "", html, url);
+    // GymBeam scoate oferta din JSON-LD când produsul se epuizează; prețul și stocul rămân în datele paginii.
+    if (def.code === "gymbeam" && !jsonLdOffers(html).length) return gymbeamSoldOut(this.productId(url) ?? "", html, url);
     // Technomani: un produs cu variante e în stoc dacă măcar una e; prețul e al celei mai ieftine.
     const options = def.code === "technomani" ? { pick: cheapestOffer, anyVariant: true } : {};
     const base = baseProduct(def.code, this.productId(url) ?? "", html, url, options);

@@ -149,6 +149,8 @@ export function titleFromUrl(raw: string, max = 70): string | null {
     .find((s) => s.includes("-") && s.length > 12);
   if (!slug) return null;
   const words = decodeURIComponent(slug)
+    // `.html` (GymBeam, Okian, Springfarma) nu face parte din nume.
+    .replace(/\.html?$/i, "")
     .replace(/_[0-9a-f-]{36}$/i, "")
     .replace(/-(bp\d+|\d{5,})$/i, "")
     .replace(/-+/g, " ")

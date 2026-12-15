@@ -31,6 +31,11 @@ export interface ScrapedProduct {
   listPriceBani: number | null;
   /** null când pagina nu spune (ex. JYSK încarcă stocul separat, prin JavaScript). */
   inStock: boolean | null;
+  /**
+   * Pagina spune disponibilitatea, dar nu ca „în stoc” sau „epuizat” (Okian: „livrare în 4–6 săptămâni”), așa că
+   * `inStock` rămâne null. Doar pentru verificarea zilnică: pagina încă arată stocul.
+   */
+  stockStated?: boolean;
   sku: string | null;
   /** Varianta urmărită (mărimea, culoarea, cantitatea); null când pagina are una singură sau nu s-a ales una. */
   variant: string | null;

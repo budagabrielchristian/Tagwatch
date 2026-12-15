@@ -1,7 +1,7 @@
 /**
  * Magazinele „simple”: prețul, titlul și stocul vin din JSON-LD-ul paginii (`baseProduct` din scraper), fără cod
  * special. Un magazin de aici are nevoie doar de host, de tiparul linkului de produs și de linkul curat.
- * Verificate pe 11 decembrie 2026 (Lidl și Motivi pe 13 decembrie): robots.txt permite paginile de produs, robotul nostru primește prețul în pagină,
+ * Verificate pe 11 decembrie 2026 (Lidl și Motivi pe 13 decembrie, Beautymania și GymBeam pe 15): robots.txt permite paginile de produs, robotul nostru primește prețul în pagină,
  * iar termenii nu interzic roboții (detalii în docs/surse-scraping.md, „Verificare extinsă”).
  *
  * Importă doar `condition.ts` (cu extensie), ca să-l poată folosi și scraper-ul rulat direct cu `node`.
@@ -242,6 +242,32 @@ export const SIMPLE_STORES = [
     canonical: (m) => `https://www.motivi.com/ro_RO/${m[1]}-${m[2]}.html`,
     stock: true,
     listPrice: null,
+  },
+  {
+    code: "beautymania",
+    name: "Beautymania",
+    host: "beautymania.ro",
+    origin: "https://beautymania.ro",
+    // `/<nume>.html`, un singur segment. Categoriile mari stau tot la rădăcină (`/machiaj.html`, `/seturi-cadou-de-craciun.html`):
+    // în sitemap sunt singurele fără poză, așa că le scoatem pe nume. Cele mai adânci au mai multe segmente.
+    path: /^\/(?!(?:noutati|machiaj|ingrijire-piele|ingrijire-par|accesorii|lichidare|magazine-beauty-mania|parfumerie|kerastase-specifique|branduri|seturi-cadou-de-craciun)\.html$)([a-z0-9]+(?:-[a-z0-9]+)+)\.html$/i,
+    idGroup: 1,
+    canonical: (m) => `https://beautymania.ro/${m[1]}.html`,
+    stock: true,
+    listPrice: "own",
+  },
+  {
+    code: "gymbeam",
+    name: "GymBeam",
+    host: "gymbeam.ro",
+    origin: "https://gymbeam.ro",
+    // `/<nume>.html`; categoriile n-au `.html` (`/proteine`, `/proteine/izolat`). Aromele și gramajele sunt oferte ale
+    // aceleiași pagini (`AggregateOffer`): prețul e „de la”, cel mai mic, iar stocul e al produsului.
+    path: /^\/([a-z0-9]+(?:-[a-z0-9]+)*)\.html$/i,
+    idGroup: 1,
+    canonical: (m) => `https://gymbeam.ro/${m[1]}.html`,
+    stock: true,
+    listPrice: "own",
   },
 ] as const satisfies readonly SimpleStore[];
 

@@ -48,6 +48,8 @@ Nu e aviz juridic. Recitim termenii înainte să pornim fiecare magazin și o da
 | Hornbach (bricolaj) | produse permise | pagina de termeni nu-și încarcă textul nici în browser; de verificat de mână |
 | Lidl | produse permise; sitemap de produse în `.gz` | site-ul nu are termeni de utilizare (doar ai aplicației Lidl Plus); pagina spune mereu „fără stoc”, pentru că nu vinde online |
 | Motivi | pagini `ro_RO` permise; sitemap-urile n-au paginile în română (doar din link, fără catalog) | doar termeni de vânzare, nicio clauză despre conținut, roboți sau copiere |
+| Beautymania (cosmetice) | produse permise; sitemap în `/media/sitemap/sitemap.xml` | `/termeni-si-conditii`, citiți de mână pe 15 decembrie 2026: doar vânzare (livrare, retur, garanție), nicio clauză despre conținut, roboți sau copiere |
+| GymBeam (suplimente, echipament) | produse permise; are `Content-Signal: search=yes`; sitemap `/pub/media/sitemap/sitemap_ro.xml` | `/content/termeni-si-conditii`, citiți de mână pe 15 decembrie 2026: doar vânzare și o clauză despre mărci; definesc „Prețul inițial” ca prețul fără promoții |
 
 ### Test cu robotul nostru (decembrie 2026)
 
@@ -126,7 +128,7 @@ Sizeer, 4F, Diverta (dol.ro), D&P Perfumum, New Balance, The North Face.
 
 Sursa listei: clasamentul Top 100 eCommerce România de la Mixtazure (ecomm.mixtazure.com, ediția din noiembrie 2026, după traficul organic estimat), plus nișe: edituri, mobilă, farmacii, ceasuri, biciclete, vinuri. Pentru fiecare magazin nou: robots.txt, sitemap și o pagină de produs cerută cu `TagwatchBot` (≥5 s între cereri), apoi termenii citiți de mână. Termenii care se încarcă doar din JavaScript (Crocs, Penti, Modivo, Bookzone, epantofi) i-am citit în browser. Am folosit aceeași regulă ca până acum: o clauză care spune doar că site-ul e proprietatea lor nu oprește un magazin; una care cere acord pentru folosirea conținutului sau a informațiilor, da.
 
-- **Trec, candidați pentru `simple-stores.ts`:** GymBeam (termenii sunt doar de vânzare; JSON-LD de produs, dar prețul nu e în `price`, de aflat unde stă), Beautymania (termeni doar de vânzare: livrare, retur, garanție; JSON-LD cu preț).
+- **Trec, candidați pentru `simple-stores.ts`:** GymBeam (termenii sunt doar de vânzare; JSON-LD de produs, dar prețul nu e în `price`, de aflat unde stă), Beautymania (termeni doar de vânzare: livrare, retur, garanție; JSON-LD cu preț). **Au intrat pe 15 decembrie 2026** (secțiunea 1): la GymBeam prețul e `lowPrice` din `AggregateOffer`.
 - **Termenii trec, dar n-am găsit încă o pagină de produs** (sitemap lipsă sau în alt format): Tommy Hilfiger (doar mențiunea de proprietate, fără interdicție), Office Shoes, Crocs, BebeBliss (pagina încercată a dat prea multe redirecționări), Splendor (termenii spun că prețurile sunt ale magazinelor fizice; de văzut dacă vinde online).
 - **Termenii cer acord:** trecuți în secțiunea 2.
 - **Ne blochează** (pagină anti-bot): Jumbo, XXXLutz, mömax, Mirjan24, SportGuru, Megaplaza, Arabesque, Lemet.
@@ -159,7 +161,7 @@ pe pagini reale pe 12 decembrie 2026:
 | Teilor | prețul afișat tăiat | **la reduceri, JSON-LD-ul dă prețul vechi** (4.990 în loc de 2.994 lei); luăm prețul afișat |
 | DAAR | din procentul `discount` (aceeași platformă ca Teilor); n-am văzut încă un produs redus | la fel ca Teilor |
 | Bonami | „Preț de referință”, când pagina îl arată tăiat; „Preț standard” e scris simplu, deci nu | |
-| Okian | `pold` | stocul din JSON-LD; cărțile aduse la comandă (4–6 săptămâni) apar fără stoc cunoscut |
+| Okian | `pold` | stocul din JSON-LD; cărțile aduse la comandă (4–6 săptămâni, `BackOrder`) apar fără stoc cunoscut, dar verificarea zilnică le socotește „stoc arătat în pagină” (`stockStated`): majoritatea cărților Okian sunt de import |
 | Flip | `previousPrice` al stării („prețul anterior”); `retailPrice` e prețul unui dispozitiv nou, nu-l folosim | |
 | Technomani | prețul din `<del>` | titlul din `<h1>`; stocul din pagină (JSON-LD dă „BackOrder” la produse în stoc); la variante, cea mai ieftină în stoc |
 | Springfarma | „Pret vechi” (după ei, cel mai mic preț din ultimele 30 de zile) | |
@@ -169,6 +171,8 @@ pe pagini reale pe 12 decembrie 2026:
 | Obsentum | `originalPrice` | |
 | Lidl | `ods-price__stroke-price`, lângă prețul de acum (`listprice.ts`) | stocul nu-l citim: Lidl nu vinde online |
 | Motivi | nu: n-am găsit un produs redus | |
+| Beautymania | prețul tăiat (`line-through`) din blocul de preț de după titlu, doar când prețul de lângă el e cel din JSON-LD | |
+| GymBeam | `regular_price` din datele paginii (ei îl numesc „Prețul inițial”), doar din perechile al căror `final_price` e prețul din JSON-LD și doar dacă toate spun același preț vechi | prețul e „de la” (`lowPrice`, gramajul sau aroma cea mai ieftină); la un produs epuizat JSON-LD-ul n-are ofertă, așa că luăm prețul cel mai mic din datele paginii, doar dacă toate variantele spun `OUT_OF_STOCK` (`stores/gymbeam.ts`) |
 | Tefal | nu: afișează doar „PRP”, prețul recomandat, aproape la orice produs | |
 | Hornbach | nu: n-am găsit un produs redus | stocul e al magazinului ales, deci nu-l luăm |
 | Autobon | nu: n-am găsit un preț vechi în pagină | titlul întreg (marcă și sezon) din datele de analytics |

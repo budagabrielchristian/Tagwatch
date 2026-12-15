@@ -10,7 +10,7 @@ export const StoreCode = z.enum([
   "altex", "amazon", "forit", "carrefour", "elefant", "notino", "aboutyou", "epantofi", "jysk", "ozone", "f64", "mobexpert",
   // Magazinele „simple” (simple-stores.ts), aceleași coduri în aceeași ordine.
   "hornbach", "bonami", "okian", "flip", "technomani", "tefal", "springfarma", "animax", "autobon",
-  "hamza", "teilor", "daar", "lensa", "mac", "obsentum", "lidl", "motivi",
+  "hamza", "teilor", "daar", "lensa", "mac", "obsentum", "lidl", "motivi", "beautymania", "gymbeam",
 ]);
 export type StoreCode = z.infer<typeof StoreCode>;
 // Fiecare magazin simplu trebuie să aibă cod aici; altfel tipul de mai jos nu se compilează.

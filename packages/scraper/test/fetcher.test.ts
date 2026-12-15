@@ -88,7 +88,9 @@ describe("PoliteFetcher", () => {
 
   it("nu cere paginile interzise de robots.txt", async () => {
     const { fetcher, log } = harness({ "https://s.ro/robots.txt": () => html("User-agent: *\nDisallow: /cauta/") });
-    await expect(fetcher.get("https://s.ro/cauta/tv")).rejects.toBeInstanceOf(DisallowedError);
+    const e = await fetcher.get("https://s.ro/cauta/tv").catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(DisallowedError);
+    expect((e as DisallowedError).unreadable).toBe(false);
     expect(log).toHaveLength(1);
   });
 
@@ -117,7 +119,10 @@ describe("PoliteFetcher", () => {
 
   it("nu cere nimic dacă robots.txt răspunde cu eroare de server", async () => {
     const { fetcher } = harness({ "https://s.ro/robots.txt": () => html("down", 500), "https://s.ro/a": () => html("A") });
-    await expect(fetcher.get("https://s.ro/a")).rejects.toBeInstanceOf(DisallowedError);
+    const e = await fetcher.get("https://s.ro/a").catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(DisallowedError);
+    // Nu e o interdicție: magazinul nu răspunde, iar cine primește eroarea reîncearcă mai târziu.
+    expect((e as DisallowedError).unreadable).toBe(true);
   });
 
   it("la 429 se oprește pe acel magazin și respectă Retry-After", async () => {

@@ -1,4 +1,5 @@
 import { parseProductUrl, titleFromUrl, type ProductSummary } from "@tagwatch/shared";
+import { ArrowRight } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link, useNavigate } from "react-router";
@@ -7,9 +8,10 @@ import { LockedSearch } from "@/components/LockedSearch";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { productKey, useAddProduct, useProducts } from "@/api/queries";
-import { Button } from "@/components/Button";
+import { Button, ButtonLink } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { FieldLayer } from "@/components/FieldLayer";
+import { GuestIntro } from "@/components/GuestIntro";
 import { FlyingGhost, type Flight } from "@/components/FlyingGhost";
 import { ProductSearch, type SearchPick } from "@/components/ProductSearch";
 import { ProductCard } from "@/components/ProductCard";
@@ -20,6 +22,9 @@ import { useFirstTime } from "@/lib/seen";
 
 /** Patru produse pe rând pe ecranele late. */
 const GRID = "grid grid-cols-1 gap-4 min-[520px]:grid-cols-2 lg:grid-cols-4";
+
+/** Pe prima pagină stau doar ultimele produse adăugate (un rând); restul sunt în „Produsele mele”. */
+const HOME_LIMIT = 4;
 
 /** Prima pagină: vizitatorii văd căutarea (care cere cont), cei conectați lista lor. */
 export function Dashboard() {
@@ -72,10 +77,11 @@ function HomeHero({ heroIn, searchRef, children }: { heroIn: boolean; searchRef?
 function GuestHome() {
   const heroIn = useFirstTime("hero-enter", { persist: false });
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-20 sm:gap-28">
       <HomeHero heroIn={heroIn}>
         <LockedSearch />
       </HomeHero>
+      <GuestIntro />
     </div>
   );
 }
@@ -163,7 +169,13 @@ function MemberHome() {
     }
   }, [products, navigate]);
 
-  const visible = products ?? [];
+  // Lista vine cu cele mai noi întâi, deci un produs abia adăugat rămâne mereu printre cele arătate.
+  const visible = (products ?? []).slice(0, HOME_LIMIT);
+  const more = (products?.length ?? 0) - visible.length;
+  const toAll = (e: React.MouseEvent) => {
+    e.preventDefault();
+    navigate("/produse");
+  };
 
   return (
     <div className="flex flex-col gap-12">
@@ -183,9 +195,10 @@ function MemberHome() {
             <span className="sr-only">: </span>
             {products && <span className="ml-1.5 font-normal text-ink-2 tabular-nums">{products.length}</span>}
           </h2>
-          {products && products.length > 1 && (
-            <Link to="/produse" className="inline-flex h-11 items-center text-body font-medium text-link underline-offset-4 hover:underline">
-              Filtrează produsele
+          {products && products.length > 0 && (
+            <Link to="/produse" className="inline-flex h-11 items-center gap-1.5 text-body text-link underline-offset-4 hover:underline">
+              Toate produsele
+              <ArrowRight size={16} aria-hidden="true" />
             </Link>
           )}
         </div>
@@ -223,6 +236,14 @@ function MemberHome() {
               ))}
             </AnimatePresence>
           </ul>
+        )}
+
+        {more > 0 && (
+          <div className="flex justify-center">
+            <ButtonLink href="/produse" onClick={toAll}>
+              Vezi toate produsele ({products!.length})
+            </ButtonLink>
+          </div>
         )}
       </section>
 

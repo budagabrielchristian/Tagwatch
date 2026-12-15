@@ -61,11 +61,17 @@ export const DEFAULT_USER_AGENT = "TagwatchBot/0.1 (+https://github.com/budagabr
 
 export class DisallowedError extends Error {
   readonly url: string;
+  /**
+   * N-am putut citi robots.txt (timeout, fără net, eroare 5xx), așa că nu citim nimic de acolo o oră. Nu e o interdicție
+   * a magazinului: cine primește eroarea o tratează ca „magazinul nu răspunde” și reîncearcă mai târziu.
+   */
+  readonly unreadable: boolean;
 
-  constructor(url: string) {
-    super(`robots.txt nu permite ${url}`);
+  constructor(url: string, unreadable = false) {
+    super(unreadable ? `n-am putut citi robots.txt pentru ${url}` : `robots.txt nu permite ${url}`);
     this.name = "DisallowedError";
     this.url = url;
+    this.unreadable = unreadable;
   }
 }
 
@@ -216,7 +222,7 @@ export class PoliteFetcher {
   private async fetchFollowing(url: string, hops: number, partialBytes?: number, timeoutMs?: number): Promise<FetchedPage> {
     const target = new URL(url);
     const robots = await this.robotsFor(target.origin);
-    if (!robots.isAllowed(target.pathname + target.search)) throw new DisallowedError(url);
+    if (!robots.isAllowed(target.pathname + target.search)) throw new DisallowedError(url, robots === DENY_ALL);
 
     const res = await this.request(target.href, robots, timeoutMs);
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {

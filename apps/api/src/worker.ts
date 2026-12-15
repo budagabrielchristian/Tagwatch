@@ -223,6 +223,10 @@ export class Worker {
       return r.ok ? { kind: "ok", scraped: r.product } : { kind: "gone" };
     } catch (e) {
       if (e instanceof BlockedError) return { kind: "blocked", until: new Date(e.until), reason: e.reason };
+      // robots.txt n-a putut fi citit: magazinul nu răspunde acum, nu ne interzice pagina.
+      if (e instanceof DisallowedError && e.unreadable) {
+        return { kind: "blocked", until: new Date(this.now().getTime() + RECHECK.blocked), reason: e.message };
+      }
       if (e instanceof DisallowedError) return { kind: "failed", reason: "robots.txt nu permite pagina", permanent: true };
       const msg = e instanceof Error ? e.message : String(e);
       if (e instanceof Error && e.name === "ParseError") return { kind: "failed", reason: msg, permanent: false };

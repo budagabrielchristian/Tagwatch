@@ -13,7 +13,7 @@ import { crossfade } from "@/motion/presets";
 import { spring } from "@/motion/tokens";
 import { Logo } from "./Logo";
 import { ProductSearch, type SearchPick } from "./ProductSearch";
-import { StoreStrip } from "./StoreStrip";
+import { SiteFooter } from "./SiteFooter";
 
 const NAV = [
   // Pe telefon, eticheta scurtă: căutarea din antet are nevoie de loc.
@@ -191,7 +191,7 @@ function Shell() {
         </AnimatePresence>
       </main>
 
-      <StoreStrip />
+      <SiteFooter />
       <ScrollRestoration />
     </div>
   );

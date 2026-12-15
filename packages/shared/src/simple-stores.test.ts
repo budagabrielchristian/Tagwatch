@@ -22,6 +22,8 @@ describe("magazinele simple", () => {
     ["https://obsentum.com/ro/product/OBSENTCRED_RPO/Royal%20Princess%20Oud_Parent/", "obsentum", "obsentcred_rpo", "https://obsentum.com/ro/product/OBSENTCRED_RPO/Royal%20Princess%20Oud_Parent/"],
     ["https://www.lidl.ro/p/focaccia-cu-usturoi/p10064781?utm_source=x", "lidl", "10064781", "https://www.lidl.ro/p/focaccia-cu-usturoi/p10064781"],
     ["https://www.motivi.com/ro_RO/top-cu-franjuri-din-paiete-D183Q000713N033.html", "motivi", "d183q000713n033", "https://www.motivi.com/ro_RO/top-cu-franjuri-din-paiete-D183Q000713N033.html"],
+    ["https://www.beautymania.ro/seventeen-ruj-matte-lasting-lipstick-36-5g.html?utm_source=x", "beautymania", "seventeen-ruj-matte-lasting-lipstick-36-5g", "https://beautymania.ro/seventeen-ruj-matte-lasting-lipstick-36-5g.html"],
+    ["https://gymbeam.ro/cazeina-micelara-gymbeam.html#154", "gymbeam", "cazeina-micelara-gymbeam", "https://gymbeam.ro/cazeina-micelara-gymbeam.html"],
   ])("%s", (url, store, id, canonical) => {
     expect(parseProductUrl(url)).toEqual({ store, externalId: id, canonicalUrl: canonical });
   });
@@ -54,6 +56,13 @@ describe("magazinele simple", () => {
     "https://www.motivi.com/ro_RO/trending-now/party-collection",
     "https://www.motivi.com/it_IT/camicia-corta-in-mussola-di-ramie-5021W000522N.html",
     "https://www.motivi.com/ro_RO/termeni-%C8%99i-condi%C8%9Bii",
+    "https://beautymania.ro/machiaj.html",
+    "https://beautymania.ro/seturi-cadou-de-craciun.html",
+    "https://beautymania.ro/parfumerie/parfum.html",
+    "https://beautymania.ro/termeni-si-conditii",
+    "https://gymbeam.ro/proteine",
+    "https://gymbeam.ro/proteine/izolat",
+    "https://gymbeam.ro/content/termeni-si-conditii",
   ])("nu ia drept produs %s", (url) => {
     expect(parseProductUrl(url)).toBeNull();
   });

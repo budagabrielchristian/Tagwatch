@@ -23,6 +23,8 @@ const URLS = {
   jysk: "https://jysk.ro/baie/prosoape/prosop-test-50x100-bej",
   epantofi: "https://epantofi.ro/p/cizme-test-negru-5907964614111",
   autobon: "https://www.anvelope-autobon.ro/anvelope-test/test-wsc/255-55-r20-5767/",
+  beautymania: "https://beautymania.ro/ruj-test-36-5g.html",
+  gymbeam: "https://gymbeam.ro/colanti-test-gymbeam.html",
 };
 
 describe("prețul tăiat, pe magazine", () => {
@@ -37,6 +39,8 @@ describe("prețul tăiat, pe magazine", () => {
     ["animax", 53.64, `{"handle":"cusca-test","price":5364,"available":true,"compare_at_price":7249}`, 7249],
     ["jysk", 1300, `<span class="product-price discountprice"><span>1300 Lei</span> /buc</span><span class="price-before beforeprice" aria-description="A fost">1350 Lei /buc</span>`, 135000],
     ["epantofi", 524.9, `<span>Prețul actual 524,90 Lei</span><div>Prețul inițial: <span>699,90 Lei</span></div>`, 69990],
+    ["beautymania", 40.9, `<h1>Ruj test</h1></div></div><div class="order-2"><div><span class="text-red-600"><span>40.90 RON</span></span><span class="ml-2 text-zinc-400 line-through"><span>58.90 RON</span></span></div></div>`, 5890],
+    ["gymbeam", 98.9, `{&quot;final_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,98.9],&quot;value_excl_tax&quot;:[0,1]}],&quot;regular_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,148.9],&quot;value_excl_tax&quot;:[0,1]}]}{&quot;final_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,98.9],&quot;value_excl_tax&quot;:[0,1]}],&quot;regular_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,148.9],&quot;value_excl_tax&quot;:[0,1]}]}`, 14890],
   ] as const)("%s", (store, price, body, list) => {
     expect(read(URLS[store], page(price, body))).toMatchObject({ priceBani: Math.round(price * 100), listPriceBani: list });
     expect(read(URLS[store], page(price, "")).listPriceBani).toBeNull();
@@ -54,6 +58,11 @@ describe("prețul tăiat, pe magazine", () => {
     expect(read(URLS.epantofi, page(100, `Prețul actual 100,00 Lei <p>Prețul actual 80,00 Lei Prețul inițial: 120,00 Lei</p>`)).listPriceBani).toBeNull();
     const old = `<div class="price-box position-relative"><h5>50,00 Lei</h5></div><del>600,00 lei</del>`;
     expect(read(URLS.lensa, page(50, old)).listPriceBani).toBeNull();
+    // Beautymania: blocul de după titlu e al altui preț (al unui produs recomandat), deci nu e al nostru.
+    expect(read(URLS.beautymania, page(40.9, `<h1>Ruj test</h1></div></div><div class="order-2"><div><span class="text-red-600"><span>25.00 RON</span></span><span class="ml-2 text-zinc-400 line-through"><span>58.90 RON</span></span></div></div>`)).listPriceBani).toBeNull();
+    // GymBeam: un produs recomandat cu același preț, dar alt preț vechi: nu știm care e al nostru.
+    expect(read(URLS.gymbeam, page(98.9, `{&quot;final_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,98.9],&quot;value_excl_tax&quot;:[0,1]}],&quot;regular_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,148.9],&quot;value_excl_tax&quot;:[0,1]}]}{&quot;final_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,98.9],&quot;value_excl_tax&quot;:[0,1]}],&quot;regular_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,199.9],&quot;value_excl_tax&quot;:[0,1]}]}`)).listPriceBani).toBeNull();
+    expect(read(URLS.gymbeam, page(98.9, `{&quot;final_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,49.9],&quot;value_excl_tax&quot;:[0,1]}],&quot;regular_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,79.9],&quot;value_excl_tax&quot;:[0,1]}]}`)).listPriceBani).toBeNull();
   });
 
   it("un „preț vechi” mai mic decât prețul de acum nu e o reducere", () => {
@@ -62,6 +71,23 @@ describe("prețul tăiat, pe magazine", () => {
 });
 
 describe("unde datele structurate greșesc", () => {
+  it("GymBeam: un produs epuizat n-are ofertă în JSON-LD, dar prețul și stocul rămân în datele paginii", () => {
+    const range = (price: string) =>
+      `&quot;price_range&quot;:[0,{&quot;l30d_minimum&quot;:[0,${price}],&quot;maximum_price&quot;:[0,{&quot;final_price&quot;:[0,{&quot;currency&quot;:[0,&quot;RON&quot;],&quot;value&quot;:[0,${price}]`;
+    const soldOut = (body: string) => `<script type="application/ld+json">{"@type":"ItemPage","@graph":[{"@type":"Organization"},
+      {"@type":"Product","name":"BCAA test 250 tablete","sku":"26"}]}</script><div data-props="${body}"></div>`;
+    const status = `&quot;stock_status&quot;:[0,&quot;OUT_OF_STOCK&quot;]`;
+    expect(read(URLS.gymbeam, soldOut(range("176.9") + status + range("176.9")))).toMatchObject({
+      title: "BCAA test 250 tablete",
+      priceBani: 17690,
+      inStock: false,
+    });
+    // Gramaje cu prețuri diferite: „de la”, cel mai mic, ca la produsele în stoc.
+    expect(read(URLS.gymbeam, soldOut(range("148.9") + status + range("77.9"))).priceBani).toBe(7790);
+    // Fără „OUT_OF_STOCK” nu e un produs epuizat: nu ghicim prețul.
+    expect(() => read(URLS.gymbeam, soldOut(range("176.9")))).toThrow(/nu are preț/);
+  });
+
   it("Teilor și DAAR: la reduceri, JSON-LD are prețul vechi; bun e cel afișat", () => {
     const shown = `<div class="styles__OriginalPrice-sc-1-5 a">4.990<!-- -->,<span class="d">00</span> <!-- -->RON</div><div class="styles__Price-sc-1-6 b">2.994<!-- -->,<span class="d">00</span> <!-- -->RON</div>`;
     expect(read(URLS.teilor, page(4990, shown))).toMatchObject({ priceBani: 299400, listPriceBani: 499000 });

@@ -69,6 +69,7 @@ describe("parseProductUrl", () => {
 describe("titleFromUrl", () => {
   it("face un titlu provizoriu din slug, fără cod", () => {
     expect(titleFromUrl("https://altex.ro/casti-wireless-demo-negru/cpd/D1/")).toBe("Casti wireless demo negru");
+    expect(titleFromUrl("https://gymbeam.ro/creatina-pure-weider.html")).toBe("Creatina pure weider");
     expect(titleFromUrl("https://www.forit.ro/aspirator-vertical-test-bp602303")).toBe("Aspirator vertical test");
     expect(titleFromUrl("https://www.forit.ro/memorie-usb-adata-c008-16gb-bp2121")).toBe("Memorie usb adata c008 16gb");
   });

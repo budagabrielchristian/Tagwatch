@@ -4,7 +4,7 @@ import type { ScrapedProduct } from "../types.ts";
 import { compareAtPrice } from "./shopify.ts";
 
 /** Ce schimbă un magazin față de JSON-LD: prețul tăiat și, unde datele structurate greșesc, prețul, titlul sau stocul. */
-type Extra = (html: string, product: ScrapedProduct) => Partial<Pick<ScrapedProduct, "title" | "priceBani" | "listPriceBani" | "inStock">>;
+type Extra = (html: string, product: ScrapedProduct) => Partial<Pick<ScrapedProduct, "title" | "priceBani" | "listPriceBani" | "inStock" | "stockStated">>;
 
 /** Textul dintre două repere din pagină; gol dacă primul lipsește. */
 function between(html: string, start: RegExp, end: string, max = 4000): string {
@@ -49,6 +49,8 @@ export const SIMPLE_EXTRAS: Partial<Record<SimpleStoreCode, Extra>> = {
   // Prețuri cu punct la zecimale: „239.99 RON”.
   okian: (html) => ({
     listPriceBani: parseDecimalPrice(between(html, /class="price_remade"/, 'class="pnew"').match(/class="pold"[^>]*>(?:<[^>]*>)*\s*([\d.]+)/)?.[1]),
+    // Cărțile de import („livrare în 4–6 săptămâni”) au „BackOrder”: stocul rămâne necunoscut, dar pagina îl arată.
+    ...(/"availability"\s*:\s*"https?:\/\/schema\.org\/BackOrder"/.test(html) ? { stockStated: true } : {}),
   }),
 
   // „Pret vechi” e, după cum scrie în pagină, cel mai mic preț din ultimele 30 de zile.
@@ -87,5 +89,29 @@ export const SIMPLE_EXTRAS: Partial<Record<SimpleStoreCode, Extra>> = {
   autobon: (html) => {
     const name = html.match(/item_name['"]?\s*:\s*'([^']+)'/)?.[1];
     return name ? { title: name } : {};
+  },
+  // Prețul paginii stă imediat după titlu: „40.90 RON” urmat de prețul tăiat „58.90 RON” (`line-through`). Mai jos, pe
+  // pagină, sunt alte produse cu reducerile lor, deci citim doar blocul de după `</h1>` și doar dacă prețul de acolo e
+  // chiar al produsului.
+  beautymania: (html, p) => {
+    const block = between(html, /<\/h1>/, "<h2", 1500);
+    const m = block.match(/<span>([\d.]+) RON<\/span><\/span><span class="[^"]*line-through[^"]*"><span>([\d.]+) RON<\/span>/);
+    if (!m || parseDecimalPrice(m[1]) !== p.priceBani) return {};
+    return { listPriceBani: parseDecimalPrice(m[2]) };
+  },
+
+  // Datele paginii au, pe fiecare variantă, `final_price` (prețul de acum) și `regular_price` („prețul inițial”, cum îl
+  // definesc termenii lor: fără promoții). Luăm perechile cu prețul de acum al produsului și folosim prețul vechi doar
+  // dacă toate spun același lucru, ca un produs recomandat cu alt preț vechi să nu ajungă la noi.
+  gymbeam: (html, p) => {
+    const data = html.replace(/&quot;/g, '"');
+    const re = /"final_price":\[0,\{"currency":\[0,"RON"\],"value":\[0,([\d.]+)\][^}]*\}\],"regular_price":\[0,\{"currency":\[0,"RON"\],"value":\[0,([\d.]+)\]/g;
+    const before = new Set<number>();
+    for (const m of data.matchAll(re)) {
+      const now = parseDecimalPrice(m[1]);
+      const old = parseDecimalPrice(m[2]);
+      if (now === p.priceBani && old != null && old > now) before.add(old);
+    }
+    return before.size === 1 ? { listPriceBani: [...before][0]! } : {};
   },
 };
