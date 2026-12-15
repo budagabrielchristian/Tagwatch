@@ -26,6 +26,7 @@ import {
   type Condition,
   type ProductDetail,
   type ProductSummary,
+  type TrendingProduct,
   type SearchResult,
   type StoreOffer,
   type StoreCode,
@@ -33,7 +34,7 @@ import {
   type UserStats,
   type Watch,
 } from "@tagwatch/shared";
-import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser, type AppDeps } from "../app.ts";
@@ -244,6 +245,38 @@ function openBudget(userId: string): boolean {
   return true;
 }
 
+/** Cât de multe produse „Trending” dăm odată. */
+export const TRENDING_MAX = 48;
+
+/**
+ * Cele mai urmărite produse: câte conturi urmăresc fiecare, apoi cele adăugate mai recent. Doar numărul: nimic despre
+ * cine le urmărește. Produsele scoase de pe site nu intră.
+ */
+export async function trendingFor(deps: AppDeps, userId: string, limit: number): Promise<TrendingProduct[]> {
+  const counts = await deps.db
+    .select({ productId: userProducts.productId, n: sql<number>`count(*)::int` })
+    .from(userProducts)
+    .innerJoin(products, eq(products.id, userProducts.productId))
+    .where(ne(products.state, "gone"))
+    .groupBy(userProducts.productId)
+    .orderBy(desc(sql`count(*)`), desc(sql`max(${userProducts.addedAt})`))
+    .limit(limit);
+  if (!counts.length) return [];
+  const ids = counts.map((c) => c.productId);
+  const [rows, mine] = await Promise.all([
+    deps.db.select().from(products).where(inArray(products.id, ids)),
+    deps.db
+      .select({ productId: userProducts.productId })
+      .from(userProducts)
+      .where(and(eq(userProducts.userId, userId), inArray(userProducts.productId, ids))),
+  ]);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const ordered = counts.flatMap((c) => (byId.has(c.productId) ? [{ product: byId.get(c.productId)!, addedAt: byId.get(c.productId)!.createdAt, n: c.n }] : []));
+  const list = await summaries(deps.db, ordered, userId);
+  const own = new Set(mine.map((m) => m.productId));
+  return list.map((s, i) => ({ ...s, watchers: ordered[i]!.n, mine: own.has(s.id) }));
+}
+
 export async function listFor(deps: AppDeps, userId: string): Promise<ProductSummary[]> {
   return summaries(deps.db, await trackedRows(deps, userId), userId);
 }
@@ -309,6 +342,13 @@ export const productRoutes = (deps: AppDeps) => async (app: FastifyInstance) => 
     const me = requireUser(req, reply);
     if (!me) return;
     return listFor(deps, me.id);
+  });
+
+  app.get<{ Querystring: { limit?: string } }>("/trending", async (req, reply) => {
+    const me = requireUser(req, reply);
+    if (!me) return;
+    const limit = Math.min(Math.max(Number(req.query.limit) || TRENDING_MAX, 1), TRENDING_MAX);
+    return trendingFor(deps, me.id, limit);
   });
 
   app.get<{ Params: { id: string } }>("/products/:id", async (req, reply) => {

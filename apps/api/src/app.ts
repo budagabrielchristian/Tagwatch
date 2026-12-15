@@ -8,6 +8,7 @@ import { accountRoutes } from "./routes/account.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { channelRoutes } from "./routes/channels.ts";
 import { productRoutes } from "./routes/products.ts";
+import { storeRoutes } from "./routes/stores.ts";
 import { currentUser, type UserRow } from "./session.ts";
 import type { Mailer } from "./mailer.ts";
 import type { TelegramBot } from "./telegram.ts";
@@ -103,6 +104,7 @@ export async function buildApp(deps: AppDeps) {
   await app.register(productRoutes(deps), { prefix: "/api" });
   await app.register(adminRoutes(deps), { prefix: "/api" });
   await app.register(channelRoutes(deps), { prefix: "/api" });
+  await app.register(storeRoutes(deps), { prefix: "/api" });
   return app;
 }
 

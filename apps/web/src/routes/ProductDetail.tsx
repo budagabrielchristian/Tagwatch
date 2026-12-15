@@ -267,7 +267,11 @@ function ProductView({ product: p }: { product: Product }) {
               </div>
             ) : (
               <div>
-                <p className="text-2xl font-semibold text-ink">Fără stoc</p>
+                {/* „Fără stoc” doar când magazinul spune asta; altfel pagina lui pur și simplu nu are preț. */}
+                <p className="text-2xl font-semibold text-ink">{p.inStock === false ? "Fără stoc" : "Magazinul nu afișează prețul"}</p>
+                {p.inStock !== false && p.lastPriceBani == null && (
+                  <p className="mt-1 text-body text-ink-2">Pagina produsului nu are preț acum. Îl citim din nou și îl arătăm când apare.</p>
+                )}
                 {p.lastPriceBani != null && (
                   <p className="mt-1 text-body text-ink-2">
                     Ultimul preț: <span className="font-medium text-ink tabular-nums">{formatMoney(p.lastPriceBani, p.currency)}</span>
@@ -313,6 +317,12 @@ function ProductView({ product: p }: { product: Product }) {
                   currency={p.currency}
                   reveal={revealVerdict}
                 />
+                <Link
+                  to={`/magazine/${p.store}`}
+                  className="mt-3 inline-block text-meta text-ink-2 underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:text-ink"
+                >
+                  Cât de reale sunt reducerile la {STORE_NAME[p.store]}
+                </Link>
               </div>
             )}
           </section>

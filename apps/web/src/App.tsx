@@ -38,6 +38,13 @@ const router = createBrowserRouter([
         },
       },
       {
+        path: "trending",
+        lazy: async () => {
+          const { Trending } = await import("@/routes/Trending");
+          return { element: <RequireAuth><Trending /></RequireAuth> };
+        },
+      },
+      {
         path: "alerte",
         lazy: async () => {
           const { Alerts } = await import("@/routes/Alerts");
@@ -53,6 +60,8 @@ const router = createBrowserRouter([
       },
       // Starea magazinelor, pentru noi: cere tokenul de admin, nu e legată din meniu.
       { path: "admin", lazy: async () => ({ Component: (await import("@/routes/Admin")).Admin }) },
+      { path: "magazine", lazy: async () => ({ Component: (await import("@/routes/Stores")).StoresIndex }) },
+      { path: "magazine/:code", lazy: async () => ({ Component: (await import("@/routes/Stores")).StoreHonestyPage }) },
       { path: "stare-produse", lazy: async () => ({ Component: (await import("@/routes/ConditionGuide")).ConditionGuide }) },
       { path: "conectare", element: <Login /> },
       { path: "cont-nou", element: <Register /> },

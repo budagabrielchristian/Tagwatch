@@ -61,7 +61,7 @@ export const SIMPLE_EXTRAS: Partial<Record<SimpleStoreCode, Extra>> = {
 
   lensa: (html) => ({ listPriceBani: ro(between(html, /class="price-box position-relative"/, "</h5>").match(/<del>([^<]*)<\/del>/)?.[1]) }),
 
-  technomani: (html) => {
+  technomani: (html, p) => {
     // Prețuri cu punct la zecimale: „1,099.90 lei”.
     const old = between(html, /class="price-container"/, "</p>").match(/<del[\s\S]*?<bdi>([\d.,]+)/)?.[1];
     // „BackOrder” din JSON-LD apare la produse pe care pagina le dă în stoc.
@@ -70,7 +70,8 @@ export const SIMPLE_EXTRAS: Partial<Record<SimpleStoreCode, Extra>> = {
     return {
       listPriceBani: parseDecimalPrice(old?.replace(/,/g, "")),
       ...(stock === "in-stock" || stock === "out-of-stock" ? { inStock: stock === "in-stock" } : {}),
-      ...(heading ? { title: heading } : {}),
+      // Fără titlul din pagină, rămâne numele din JSON-LD, care se termină în „ - Technomani.ro”.
+      title: heading ?? p.title.replace(/\s*[-–|]\s*technomani(\.ro)?\s*$/i, ""),
     };
   },
 

@@ -296,3 +296,17 @@ export function useTrackOffers() {
     },
   });
 }
+
+/** Scorurile magazinelor se schimbă cel mult o dată la câteva ore: nu le cerem din nou la fiecare pagină. */
+export function useStoresHonesty() {
+  return useQuery({ queryKey: ["stores", "honesty"], queryFn: api.storesHonesty, staleTime: 30 * 60_000 });
+}
+
+export function useStoreHonesty(code: string) {
+  return useQuery({ queryKey: ["stores", "honesty", code], queryFn: () => api.storeHonesty(code), staleTime: 30 * 60_000, retry: false });
+}
+
+/** „Trending”: se schimbă încet, deci nu-l cerem din nou la fiecare intrare pe pagină. */
+export function useTrending(limit?: number) {
+  return useQuery({ queryKey: ["trending", limit ?? "all"], queryFn: () => api.trending(limit), staleTime: 5 * 60_000 });
+}

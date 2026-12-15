@@ -104,6 +104,11 @@ describe("unde datele structurate greșesc", () => {
     expect(read(URLS.daar, sizes("OutOfStock", "OutOfStock")).inStock).toBe(false);
   });
 
+  it("Technomani: fără titlu în pagină, numele din JSON-LD pierde „ - Technomani.ro”", () => {
+    const html = page(50, `<p class="stock in-stock">În stoc</p>`, "Aspirator Test - Technomani.ro", "InStock");
+    expect(read(URLS.technomani, html)).toMatchObject({ title: "Aspirator Test" });
+  });
+
   it("Technomani: titlul și stocul din pagină, nu „BackOrder”", () => {
     const html = page(50, `<h1 class="product_title entry-title">Aspirator Test 14&#8243;</h1><p class="stock in-stock">În stoc</p>`, "Aspirator - Technomani.ro", "BackOrder");
     expect(read(URLS.technomani, html)).toMatchObject({ title: "Aspirator Test 14″", inStock: true });

@@ -2,6 +2,7 @@ import type { ProductSummary } from "@tagwatch/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { motion } from "motion/react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { prefetchProduct, productKey } from "@/api/queries";
 import { lastKnown, retryText, stockText } from "@/lib/availability";
@@ -27,6 +28,10 @@ interface ProductCardProps {
   hidden?: boolean;
   /** În vitrina pentru vizitatori: fără alertă, doar produsul. */
   readOnly?: boolean;
+  /** Ceva peste colțul pozei, ca focul din „Trending”. */
+  badge?: ReactNode;
+  /** Cel mai urmărit produs din „Trending”: un contur cald. */
+  highlight?: boolean;
 }
 
 function Status({ p }: { p: ProductSummary }) {
@@ -84,6 +89,8 @@ export function ProductCard({
   animateIn,
   hidden,
   readOnly = false,
+  badge,
+  highlight = false,
 }: ProductCardProps) {
   const qc = useQueryClient();
   const temp = p.id.startsWith("tmp-");
@@ -117,12 +124,14 @@ export function ProductCard({
       <article
         className={cn(
           "group relative flex w-full flex-col rounded-lg border border-line bg-surface p-2",
+          highlight && "card-top",
           "transition-[translate,border-color,box-shadow] duration-[140ms] ease-out",
           "hover:-translate-y-0.5 hover:border-[#3b4d85] hover:shadow-[0_20px_44px_-22px_rgb(47_91_245/0.55)] hover:duration-[260ms] hover:ease-[cubic-bezier(0.34,1.7,0.64,1)]",
         )}
       >
-        <div className="aspect-[3/2] overflow-hidden rounded-xl bg-surface-2 min-[520px]:aspect-[4/3]">
+        <div className="relative aspect-[3/2] overflow-hidden rounded-xl bg-surface-2 min-[520px]:aspect-[4/3]">
           <Photo p={p} pending={pending} eager={index < 4} />
+          {badge && <div className="pointer-events-none absolute left-2 top-2">{badge}</div>}
         </div>
 
         <div className="flex flex-1 flex-col px-2 pb-2 pt-4">

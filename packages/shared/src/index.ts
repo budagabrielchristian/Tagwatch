@@ -10,3 +10,4 @@ export * from "./titles";
 export * from "./condition";
 export * from "./profanity";
 export * from "./store-names";
+export * from "./honesty";

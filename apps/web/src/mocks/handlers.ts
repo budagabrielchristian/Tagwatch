@@ -2,10 +2,12 @@ import {
   AddProductInput,
   ChangePasswordInput,
   ForgotPasswordInput,
+  LIVE_STORES,
   LoginInput,
   ResetPasswordInput,
   parseProductUrl,
   RegisterInput,
+  storeHonesty,
   UpdateAccountInput,
   UpsertWatchInput,
   UserSettings,
@@ -153,8 +155,33 @@ const mockStores = () => {
   ];
 };
 
+/**
+ * Scoruri de probă pentru `npm run dev:mock`, făcute din verdicte inventate (nu sunt date despre magazinele reale).
+ * Primul magazin n-are încă destule reduceri verificate, ca să se vadă și starea „încă strângem istoric”.
+ */
+const mockHonesty = () =>
+  LIVE_STORES.map((store, i) => {
+    const codes = ["REALA", "EXAGERATA", "UMFLATA", "FALSA", "DATE_INSUFICIENTE"] as const;
+    const verdicts = i === 0 ? [] : Array.from({ length: 6 + ((i * 7) % 30) }, (_, k) => ({
+      code: codes[(k * (i + 3)) % codes.length]!,
+      advertisedPct: 0.2 + ((k % 4) * 0.05),
+      realPct: 0.05 + ((k % 3) * 0.05),
+    }));
+    return storeHonesty(store, [{ verdicts, changes: 3 + (i % 5), trackedDays: 120, discountedDays: 20 + i }], new Date().toISOString());
+  });
+
 export const handlers = [
   ...authHandlers,
+
+  http.get("/api/stores/honesty", async () => {
+    await fast();
+    return HttpResponse.json(mockHonesty());
+  }),
+  http.get("/api/stores/:code/honesty", async ({ params }) => {
+    await fast();
+    const found = mockHonesty().find((s) => s.store === params.code);
+    return found ? HttpResponse.json(found) : HttpResponse.json({ error: "Nu citim prețurile de la acest magazin." }, { status: 404 });
+  }),
 
   http.get("/api/admin/stores", async ({ request }) => {
     await fast();
@@ -169,6 +196,14 @@ export const handlers = [
   http.get("/api/products", guarded(async () => {
     await fast();
     return HttpResponse.json(db.list());
+  })),
+
+  // Produsele tale, cu un număr inventat de persoane, ca să se vadă focul în mai multe mărimi.
+  http.get("/api/trending", guarded(async ({ request }) => {
+    await fast();
+    const limit = Number(new URL(request.url).searchParams.get("limit")) || 48;
+    const list = db.list().map((p, i) => ({ ...p, watchers: [57, 23, 9, 4, 2, 1][i % 6]!, mine: true }));
+    return HttpResponse.json(list.sort((a, b) => b.watchers - a.watchers).slice(0, limit));
   })),
 
   http.get("/api/products/:id", async ({ params }) => {

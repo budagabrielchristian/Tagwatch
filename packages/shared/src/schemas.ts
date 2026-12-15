@@ -417,3 +417,34 @@ export type ForgotPasswordInput = z.infer<typeof ForgotPasswordInput>;
 /** Parola nouă, cu tokenul din linkul primit pe email. */
 export const ResetPasswordInput = z.object({ token: z.string().min(20).max(200), password: Password });
 export type ResetPasswordInput = z.infer<typeof ResetPasswordInput>;
+
+/** Scorul de sinceritate al unui magazin (`honesty.ts`), din reducerile produselor urmărite în ultimul an. */
+export const StoreHonesty = z.object({
+  store: StoreCode,
+  computedAt: z.string(),
+  /** Produse cu cel puțin un preț în ultimul an. */
+  products: z.number().int(),
+  trackedDays: z.number().int(),
+  /** Reduceri anunțate (preț tăiat), cu tot cu cele fără destul istoric. */
+  discounts: z.number().int(),
+  /** Reduceri cu destul istoric ca să le dăm un verdict. */
+  checked: z.number().int(),
+  counts: z.record(VerdictCode, z.number().int()),
+  /** Partea reducerilor verificate care au fost reale; null sub pragul de reduceri verificate. */
+  realShare: z.number().nullable(),
+  avgAdvertisedPct: z.number().nullable(),
+  /** Cât a scăzut prețul de fapt, față de prețul obișnuit (poate fi negativ: a crescut). */
+  avgRealPct: z.number().nullable(),
+  /** Schimbări de preț pe produs, la 30 de zile. */
+  changesPer30: z.number().nullable(),
+  /** Partea zilelor în care produsele aveau un preț tăiat afișat. */
+  discountedShare: z.number().nullable(),
+});
+export type StoreHonesty = z.infer<typeof StoreHonesty>;
+
+/** Un produs din „Trending”: câte conturi îl urmăresc și dacă e și al tău. Nimic despre cine îl urmărește. */
+export const TrendingProduct = ProductSummary.extend({
+  watchers: z.number().int(),
+  mine: z.boolean(),
+});
+export type TrendingProduct = z.infer<typeof TrendingProduct>;

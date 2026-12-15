@@ -1,6 +1,6 @@
 import { isProfane, needsGrade, parseProductUrl, PROFANITY_WARNING, sizeKindFor, titleFromUrl, type SearchResult } from "@tagwatch/shared";
 import { useSettings } from "@/api/auth";
-import { ArrowLeft, Check, Link2, OctagonAlert, LoaderCircle, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Link2, OctagonAlert, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useNavigate } from "react-router";
@@ -152,17 +152,27 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
     const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"] [data-thumb]`);
     const from = (el ?? rootRef.current!).getBoundingClientRect();
     const r = link ? preview.data : results[index];
+    // Un rezultat după nume deschide pagina produsului: acolo vezi prețul și verdictul, apoi decizi dacă îl urmărești.
+    if (!link) {
+      if (!r) return;
+      const existing = tracked.get(productKey(r));
+      if (existing) onOpen(existing);
+      else if (!openProduct.isPending) {
+        openProduct.mutate(r, { onSuccess: ({ id }) => onOpen(id), onError: (e) => toast.error(e.message) });
+      }
+      reset();
+      return;
+    }
     // Un produs cu mărimi se urmărește pe mărime: întâi alegi mărimea.
     if (r?.variants?.length) {
       setSizing(r);
       return;
     }
     // Flip: fiecare stare are prețul ei, iar cât nu le știm, deschidem pagina, unde se alege.
-    const page = link ?? r;
-    if (page && needsGrade(page)) {
+    if (needsGrade(link)) {
       const pick: SearchResult = r ?? {
-        store: page.store,
-        externalId: page.externalId,
+        store: link.store,
+        externalId: link.externalId,
         url: link!.canonicalUrl,
         title: titleFromUrl(link!.canonicalUrl) ?? "Produs",
         priceBani: null,
@@ -176,16 +186,9 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
       reset();
       return;
     }
-    if (link) {
-      const existing = tracked.get(productKey(link));
-      if (existing) onOpen(existing);
-      else onTrack({ url: value.trim() }, from);
-    } else {
-      if (!r) return;
-      const existing = tracked.get(productKey(r));
-      if (existing) onOpen(existing);
-      else onTrack({ url: r.url, title: r.title, imageUrl: r.imageUrl }, from);
-    }
+    const existing = tracked.get(productKey(link));
+    if (existing) onOpen(existing);
+    else onTrack({ url: value.trim() }, from);
     reset();
   };
 
@@ -307,8 +310,8 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
         )}
       </div>
       <p id={`${id}-hint`} className="sr-only">
-        Scrie numele produsului și apasă Enter pentru toate rezultatele, sau alege unul din listă cu săgețile. Merge și
-        un link de produs.
+        Scrie numele produsului și apasă Enter pentru toate rezultatele, sau alege unul din listă cu săgețile ca să-i
+        deschizi pagina. Un link de produs lipit se urmărește direct.
       </p>
 
       <AnimatePresence>
@@ -387,7 +390,7 @@ export function ProductSearch({ tracked, onTrack, onOpen, inputRef, compact = fa
                         )}
                       </span>
                     </span>
-                    <Action tracked={tracked.has(productKey(r))} sized={Boolean(r.variants?.length)} />
+                    <Action tracked={tracked.has(productKey(r))} open />
                   </Option>
                 ))}
 
@@ -592,11 +595,16 @@ export function SizePicker({
   );
 }
 
-function Action({ tracked, sized = false }: { tracked: boolean; sized?: boolean }) {
+function Action({ tracked, sized = false, open = false }: { tracked: boolean; sized?: boolean; open?: boolean }) {
   return tracked ? (
     <span className="inline-flex shrink-0 items-center gap-1 text-meta font-medium text-ink-2">
       <Check size={15} aria-hidden="true" />
       Urmărit
+    </span>
+  ) : open ? (
+    <span className="inline-flex shrink-0 items-center gap-1 text-meta font-medium text-link">
+      Deschide
+      <ArrowRight size={15} aria-hidden="true" />
     </span>
   ) : (
     <span className="inline-flex shrink-0 items-center gap-1 text-meta font-medium text-link">

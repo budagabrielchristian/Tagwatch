@@ -2,7 +2,9 @@ import {
   ProductDetail,
   ProductSummary,
   SearchResult,
+  StoreHonesty,
   TelegramChannel,
+  TrendingProduct,
   User,
   UserSettings,
   UserStats,
@@ -50,6 +52,8 @@ const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
 
 export const api = {
   listProducts: () => request("/products", z.array(ProductSummary)),
+  /** Cele mai urmărite produse, cu numărul de conturi. */
+  trending: (limit?: number) => request(`/trending${limit ? `?limit=${limit}` : ""}`, z.array(TrendingProduct)),
   getProduct: (id: string) => request(`/products/${id}`, ProductDetail),
   addProduct: (input: AddProductInput) => request("/products", ProductSummary, { method: "POST", ...json(input) }),
   /** Pagina unui produs pe care nu-l urmărești: îl pregătește serverul și întoarce ID-ul. */
@@ -98,4 +102,7 @@ export const api = {
   settings: () => request("/me/settings", UserSettings),
   saveSettings: (input: UserSettings) => request("/me/settings", UserSettings, { method: "PUT", ...json(input) }),
   stats: () => request("/me/stats", UserStats),
+  /** Scorul de sinceritate al magazinelor; public. */
+  storesHonesty: () => request("/stores/honesty", z.array(StoreHonesty)),
+  storeHonesty: (code: string) => request(`/stores/${encodeURIComponent(code)}/honesty`, StoreHonesty),
 };

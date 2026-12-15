@@ -7,7 +7,7 @@ import { useMe } from "@/api/auth";
 import { LockedSearch } from "@/components/LockedSearch";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import { productKey, useAddProduct, useProducts } from "@/api/queries";
+import { productKey, useAddProduct, useProducts, useTrending } from "@/api/queries";
 import { Button, ButtonLink } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { FieldLayer } from "@/components/FieldLayer";
@@ -15,6 +15,7 @@ import { GuestIntro } from "@/components/GuestIntro";
 import { FlyingGhost, type Flight } from "@/components/FlyingGhost";
 import { ProductSearch, type SearchPick } from "@/components/ProductSearch";
 import { ProductCard } from "@/components/ProductCard";
+import { isTop, WatchersFlame } from "@/components/WatchersFlame";
 import { formatMoney } from "@/lib/format";
 import { useSearchDock } from "@/lib/search-dock";
 import { heroRise } from "@/motion/presets";
@@ -247,7 +248,52 @@ function MemberHome() {
         )}
       </section>
 
+      <TrendingSection />
+
       {flight && <FlyingGhost flight={flight} onDone={() => setFlight(null)} />}
     </div>
+  );
+}
+
+/** Sub „Produsele mele”: primele 4 cele mai urmărite produse, cu legătura spre toate. */
+function TrendingSection() {
+  const { data } = useTrending(HOME_LIMIT);
+  const navigate = useNavigate();
+  if (!data?.length) return null;
+  const max = Math.max(1, ...data.map((p) => p.watchers));
+  const toAll = (e: React.MouseEvent) => {
+    e.preventDefault();
+    navigate("/trending");
+  };
+  return (
+    <section aria-labelledby="trending-heading" className="flex flex-col gap-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="trending-heading" className="text-2xl font-normal tracking-[-0.03em] text-ink">
+          Trending
+        </h2>
+        <Link to="/trending" className="inline-flex h-11 items-center gap-1.5 text-body text-link underline-offset-4 hover:underline">
+          Cele mai urmărite
+          <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </div>
+      <ul className={GRID}>
+        {data.map((p, i) => (
+          <ProductCard
+            key={p.id}
+            product={p}
+            index={i}
+            animateIn={false}
+            readOnly={!p.mine}
+            highlight={isTop(i, p.watchers)}
+            badge={<WatchersFlame watchers={p.watchers} max={max} top={isTop(i, p.watchers)} />}
+          />
+        ))}
+      </ul>
+      <div className="flex justify-center">
+        <ButtonLink href="/trending" onClick={toAll}>
+          Vezi toate produsele
+        </ButtonLink>
+      </div>
+    </section>
   );
 }
